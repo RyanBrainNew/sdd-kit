@@ -92,6 +92,7 @@
 | 合规可溯源 | 新事件哈希链 | 100% 新事件可验证 | `python -m sdd events --spec <spec> --json` 的 `audit.valid` | 100%（旧事件标记为 `legacy_events`） |
 | 合规可溯源 | 验证证据字段 | 命令、目录、时间、退出码、耗时、输出哈希、产物哈希 | `verification-evidence.jsonl` | 全部字段已记录 |
 | 合规可溯源 | 质量回流指标 | 豁免率、逃逸缺陷、重开率、Gate 一次通过率 | `python -m sdd metrics --json` | 4 项均有口径与来源 |
+| 合规可溯源 | 跨 Spec 只读总览 | 终端 / JSON / 离线 HTML 三种输出，不新增写入口 | `python -m sdd dashboard --json`、`python -m unittest tests.test_dashboard -v` | 已覆盖混合状态、坏 Spec 容错与只读性 |
 
 “当前结果”由 0.10.0 的自动测试与 CLI 输出得出；人员能力、业务判断和
 组织审批效率不在工具可承诺的范围内。
