@@ -10,6 +10,7 @@
 | PIT-0001 | pitfall | README.md, docs/STANDARD-CONFORMANCE.md, sdd/manifest.json, site/index.html, sdd/VERSION | retro 2026-11-29 | 2026-11-29 | active | sdd/context/pitfalls/PIT-0001.md |
 | PIT-0002 | pitfall | README.md, tests/test_site.py | retro 2026-11-29 | 2026-11-29 | active | sdd/context/pitfalls/PIT-0002.md |
 | PIT-0003 | pitfall | sdd/dashboard.py, sdd/view.py | retro 2026-11-29 | 2026-11-29 | active | sdd/context/pitfalls/PIT-0003.md |
+| PIT-0004 | pitfall | sdd/scripts/recall.py, sdd/scripts/sdd.py, tests/test_recall.py | retro 2026-11-30 | 2026-11-30 | active | sdd/context/pitfalls/PIT-0004.md |
 
 ## 样例
 

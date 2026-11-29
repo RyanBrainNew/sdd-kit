@@ -18,7 +18,7 @@ def write_entry(
     entry_type: str,
     scope,
     source: str,
-    verified_at: str = "2026-11-29",
+    verified_at: str = date.today().isoformat(),
     body: str = "## 示例规则\n\n说明。\n",
 ) -> str:
     directory = "conventions" if entry_type == "convention" else "pitfalls"
