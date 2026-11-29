@@ -58,6 +58,70 @@ def _print_human(payload: dict[str, Any]) -> None:
         for error in payload.get("errors", []):
             print(f"[sdd] {error}", file=sys.stderr)
         return
+    if payload.get("kind") == "recall_check":
+        if payload.get("skipped"):
+            print(
+                "[sdd] recall check skipped: "
+                "sdd/context/conventions|pitfalls 不存在"
+            )
+        elif payload.get("ok"):
+            print(
+                f"[sdd] recall check passed: {payload.get('entries', 0)} entr(ies)"
+            )
+        else:
+            print("[sdd] recall check failed", file=sys.stderr)
+            for error in payload.get("errors", []):
+                print(f"- {error}", file=sys.stderr)
+        for item in payload.get("stale", []):
+            print(
+                f"  stale {item.get('id')}: {item.get('source')} "
+                f"(verified {item.get('verified_at')}, "
+                f"changed {item.get('source_changed_at')})"
+            )
+        return
+    if payload.get("kind") == "recall_harvest":
+        counts = payload.get("counts", {})
+        print(
+            f"[sdd] recall harvest {payload.get('spec')} "
+            f"({payload.get('mode')}): "
+            f"{counts.get('convention', 0)} convention, "
+            f"{counts.get('pitfall', 0)} pitfall"
+        )
+        for item in payload.get("candidates", []):
+            marker = "exists" if item.get("exists") else "new"
+            print(
+                f"- {item.get('id')}  {item.get('type')}  [{marker}]  "
+                f"{item.get('title')}"
+            )
+        if payload.get("written"):
+            print("[sdd] wrote: " + ", ".join(payload["written"]))
+        if payload.get("skipped"):
+            print("[sdd] kept existing: " + ", ".join(payload["skipped"]))
+        for conflict in payload.get("conflicts", []):
+            print(
+                f"[sdd] conflict: {conflict.get('path')} "
+                f"({conflict.get('message')})"
+            )
+        if payload.get("mode") == "preview":
+            print("[sdd] preview only; add --write to persist candidates")
+        return
+    if payload.get("kind") == "recall_list":
+        counts = payload.get("counts", {})
+        print(
+            f"[sdd] recall list: {counts.get('convention', 0)} convention, "
+            f"{counts.get('pitfall', 0)} pitfall"
+        )
+        for item in payload.get("entries", []):
+            print(
+                f"- {item.get('id')}  {item.get('type')}  "
+                f"[{item.get('status')}]  {item.get('source')}  "
+                f"{', '.join(item.get('scope') or [])}"
+            )
+        if payload.get("index", {}).get("written"):
+            print(f"[sdd] wrote {payload['index'].get('path')}")
+        for error in payload.get("errors", []):
+            print(f"- {error}")
+        return
     if payload.get("ok") is False:
         for error in payload.get("errors", []):
             if isinstance(error, dict):
@@ -732,6 +796,50 @@ def build_parser() -> argparse.ArgumentParser:
             _require_human(a),
             w.merge(a.spec, a.evidence, a.approver),
         )[1]
+    )
+
+    p = sub.add_parser(
+        "recall",
+        help="harvest and validate sdd/context knowledge",
+    )
+    recall_sub = p.add_subparsers(dest="recall_command", required=True)
+
+    h = recall_sub.add_parser(
+        "harvest", help="extract candidate entries from Spec evidence"
+    )
+    h.add_argument("--spec", required=True)
+    h.add_argument(
+        "--write",
+        action="store_true",
+        help="persist new candidates; existing ids are never overwritten",
+    )
+    h.add_argument("--json", action="store_true")
+    h.set_defaults(
+        func=lambda a, w: w.recall_harvest(a.spec, write=a.write)
+    )
+
+    c = recall_sub.add_parser(
+        "check", help="validate schema, sources, stale entries and index.md"
+    )
+    c.add_argument(
+        "--write-index",
+        action="store_true",
+        help="regenerate sdd/context/index.md before comparing",
+    )
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(
+        func=lambda a, w: w.recall_check(write_index=a.write_index)
+    )
+
+    l = recall_sub.add_parser("list", help="list context knowledge entries")
+    l.add_argument(
+        "--write-index",
+        action="store_true",
+        help="regenerate sdd/context/index.md",
+    )
+    l.add_argument("--json", action="store_true")
+    l.set_defaults(
+        func=lambda a, w: w.recall_list(write_index=a.write_index)
     )
 
     p = sub.add_parser("unblock", help="resume after a human answer")

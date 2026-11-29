@@ -69,7 +69,26 @@ except ImportError:  # pragma: no cover - package import fallback
         validate_review_findings,
     )
 
-VERSION = "0.10.0"
+try:
+    from recall import (
+        RecallError,
+        bundle_limit,
+        check_recall,
+        harvest as recall_harvest,
+        list_recall,
+        recall_context,
+    )
+except ImportError:  # pragma: no cover - package import fallback
+    from .recall import (
+        RecallError,
+        bundle_limit,
+        check_recall,
+        harvest as recall_harvest,
+        list_recall,
+        recall_context,
+    )
+
+VERSION = "0.11.0"
 EVENT_SCHEMA = 2
 
 SPEC_SECTIONS = (
@@ -4998,6 +5017,11 @@ def run_checks(
     if stage == "ci":
         if state.get("state") not in {"PR_READY", "MERGED"}:
             errors.append("CI 检查要求状态为 PR_READY 或 MERGED")
+        recall_payload = check_recall(root)
+        errors.extend(
+            f"context recall: {error}"
+            for error in recall_payload.get("errors", [])
+        )
         errors.extend(check_pr_body(read_text(directory / "PR_BODY.md"), spec_id))
         errors.extend(
             check_gates(root, config, directory, str(state.get("state", "DRAFT")))
@@ -5051,6 +5075,7 @@ def empty_context_bundle(spec_id: str) -> dict[str, Any]:
         "review_overlays": [],
         "fix_patterns": [],
         "knowledge": [],
+        "recall": [],
         "allowed_paths": [],
         "exclude": [],
         "scope_policy": "只读取当前 Spec 与当前 Task 所需内容；不得静默扩大改动范围。",
@@ -5550,6 +5575,7 @@ def build_context_bundle(
         feat_id,
         allowed,
     )
+    recall_items = recall_context(root, allowed, bundle_limit(root))
     bundle.update(
         {
             "task": {
@@ -5579,6 +5605,7 @@ def build_context_bundle(
             ),
             "fix_patterns": _pattern_context(root, allowed),
             "knowledge": knowledge,
+            "recall": recall_items,
             "allowed_paths": allowed,
             "exclude": exclude,
             "blocked": bool(conflicts),
@@ -5595,6 +5622,10 @@ def build_context_bundle(
         )
     if not design_sections:
         bundle["notes"].append("未找到与当前 FR/AC 直接关联的设计章节。")
+    if recall_items:
+        bundle["notes"].append(
+            f"按 scope 注入 {len(recall_items)} 条 context 知识；未注入全量 index.md。"
+        )
     return bundle
 
 
@@ -5606,6 +5637,7 @@ CONTEXT_BUNDLE_FIELDS = (
     "contracts",
     "project_constraints",
     "fix_patterns",
+    "recall",
     "allowed_paths",
     "exclude",
 )
@@ -10298,6 +10330,87 @@ def command_workflow_validate(
     return 0 if not errors else 1
 
 
+def command_recall_harvest(
+    args: argparse.Namespace, root: Path, config: dict[str, Any]
+) -> int:
+    try:
+        payload = recall_harvest(
+            root, str(args.spec), write=bool(args.write)
+        )
+    except RecallError as exc:
+        raise SddError(str(exc)) from exc
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"[sdd] recall harvest {payload['spec']} "
+            f"({payload['mode']}): "
+            f"{payload['counts']['convention']} convention, "
+            f"{payload['counts']['pitfall']} pitfall"
+        )
+        for item in payload["candidates"]:
+            marker = "exists" if item.get("exists") else "new"
+            print(f"- {item['id']}  {item['type']}  [{marker}]  {item['title']}")
+        if payload.get("written"):
+            print("[sdd] wrote: " + ", ".join(payload["written"]))
+        if payload.get("skipped"):
+            print("[sdd] kept existing: " + ", ".join(payload["skipped"]))
+        for conflict in payload.get("conflicts", []):
+            print(f"[sdd] conflict: {conflict['path']} ({conflict['message']})")
+        if not args.write:
+            print("[sdd] preview only; add --write to persist candidates")
+    return 0 if payload.get("ok") else 1
+
+
+def command_recall_check(
+    args: argparse.Namespace, root: Path, config: dict[str, Any]
+) -> int:
+    payload = check_recall(root, write_index=bool(args.write_index))
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        if payload.get("skipped"):
+            print("[sdd] recall check skipped: sdd/context/conventions|pitfalls 不存在")
+        elif payload.get("ok"):
+            print(
+                f"[sdd] recall check passed: {payload['entries']} entr(ies)"
+            )
+        else:
+            print("[sdd] recall check failed")
+            for error in payload.get("errors", []):
+                print(f"- {error}")
+        for item in payload.get("stale", []):
+            print(
+                f"  stale {item.get('id')}: {item.get('source')} "
+                f"(verified {item.get('verified_at')}, "
+                f"changed {item.get('source_changed_at')})"
+            )
+    return 0 if payload.get("ok") else 1
+
+
+def command_recall_list(
+    args: argparse.Namespace, root: Path, config: dict[str, Any]
+) -> int:
+    payload = list_recall(root, write_index=bool(args.write_index))
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"[sdd] recall list: {payload['counts']['convention']} convention, "
+            f"{payload['counts']['pitfall']} pitfall"
+        )
+        for item in payload.get("entries", []):
+            print(
+                f"- {item['id']}  {item['type']}  [{item['status']}]  "
+                f"{item['source']}  {', '.join(item['scope'])}"
+            )
+        if payload["index"].get("written"):
+            print(f"[sdd] wrote {payload['index']['path']}")
+        for error in payload.get("errors", []):
+            print(f"- {error}")
+    return 0 if payload.get("ok") else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sdd",
@@ -10547,6 +10660,41 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--approver", help="approver identity, default: git config user")
     p.add_argument("--human", action="store_true")
     p.set_defaults(func=command_merge)
+
+    p = sub.add_parser("recall", help="harvest and validate sdd/context knowledge")
+    recall_sub = p.add_subparsers(dest="recall_command", required=True)
+
+    h = recall_sub.add_parser(
+        "harvest", help="extract candidate entries from Spec evidence"
+    )
+    h.add_argument("--spec", required=True, help="Spec ID")
+    h.add_argument(
+        "--write",
+        action="store_true",
+        help="persist new candidates; existing ids are never overwritten",
+    )
+    h.add_argument("--json", action="store_true")
+    h.set_defaults(func=command_recall_harvest)
+
+    c = recall_sub.add_parser(
+        "check", help="validate schema, sources, stale entries and index.md"
+    )
+    c.add_argument(
+        "--write-index",
+        action="store_true",
+        help="regenerate sdd/context/index.md before comparing",
+    )
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(func=command_recall_check)
+
+    l = recall_sub.add_parser("list", help="list context knowledge entries")
+    l.add_argument(
+        "--write-index",
+        action="store_true",
+        help="regenerate sdd/context/index.md",
+    )
+    l.add_argument("--json", action="store_true")
+    l.set_defaults(func=command_recall_list)
 
     p = sub.add_parser("hook", help="run repository git hooks")
     p.add_argument("hook_name", choices=["pre-commit", "commit-msg"])
