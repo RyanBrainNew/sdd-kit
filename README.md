@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验；人在 SDD 流程内只做两个决定：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.11.0-5ee7a8)
+![version](https://img.shields.io/badge/version-0.11.1-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -197,9 +197,9 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 `sdd/config.json`、`sdd/context/` 和 `docs/specs/` 归业务团队维护，不能随核心覆盖；
 旧 Spec 的 `workflow.json` 快照也不会被新预设改写。推广与回滚步骤见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.11.0
+## 当前版本 0.11.1
 
-0.11.0 新增知识沉淀层 `sdd recall harvest|check|list`：归档前从 spec、Gate、返工和
+0.11.1 补充 `retro YYYY-MM-DD` source 校验；0.11.0 新增知识沉淀层 `sdd recall harvest|check|list`：归档前从 spec、Gate、返工和
 review 证据提取候选，`check` 校验 scope/source、标记 stale 条目并比对生成的
 `sdd/context/index.md`；`resume` 的 `context_bundle` 按 scope 取 top-N。
 0.10.0 的初始化、看板和 explorer 能力保持不变。
@@ -314,6 +314,6 @@ Copyright 2026 RyanBrainNew
 
 <div align="center">
 
-**SDD Kit 0.11.0** · 把 SDD 装进仓库
+**SDD Kit 0.11.1** · 把 SDD 装进仓库
 
 </div>

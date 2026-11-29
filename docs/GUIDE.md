@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.11.0。
+> 文中文件路径默认相对仓库根目录。当前版本 0.11.1。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.11.0`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.11.1`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -927,8 +927,8 @@ Agent 在写 Spec/Design 前先读这些内容，把调研事实写进当前 Spe
 - `conventions/`：跨 Spec 的技术约定，能写成 lint/Gate 的优先写成检查；
 - `pitfalls/`：踩坑记录，必须同时写清触发条件、症状和正确做法。
 
-业务规则仍只放 `docs/specs/` 和 FR/AC；context 条目只写一句话 + 指向 spec、PR 或
-commit 的 `source`，禁止复制规则正文。`index.md` 由工具生成，不能手写；技能和流程
+业务规则仍只放 `docs/specs/` 和 FR/AC；context 条目只写一句话 + 指向 spec、PR、
+commit 或 `retro YYYY-MM-DD` 的 `source`，禁止复制规则正文。`index.md` 由工具生成，不能手写；技能和流程
 用法留在 `skills/`，不进 context。
 
 三个命令：

@@ -34,6 +34,7 @@ SPEC_SOURCE_RE = re.compile(
 )
 COMMIT_SOURCE_RE = re.compile(r"^(?:commit:)?([0-9a-fA-F]{7,40})$")
 PR_SOURCE_RE = re.compile(r"^(?:PR#|#?pull/|https?://\S+/pull/)(?P<num>[0-9]+)$")
+RETRO_SOURCE_RE = re.compile(r"^retro\s+(\d{4}-\d{2}-\d{2})$")
 HEX_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 PATH_TOKEN_RE = re.compile(r"`([^`\n]+)`")
 PATH_PREFIXES = {
@@ -316,6 +317,11 @@ def resolve_source(root: Path, source: str) -> tuple[bool, str]:
         if find_spec_dir(root, spec_id) is None:
             return False, f"source 指向的 Spec 不存在：{spec_id}"
         return True, ""
+    retro_match = RETRO_SOURCE_RE.match(value)
+    if retro_match:
+        if _parse_date(retro_match.group(1)) is None:
+            return False, f"source 的 retro 日期不合法：{value}"
+        return True, ""
     if value.startswith("commit:"):
         value = value.split(":", 1)[1].strip()
     if COMMIT_SOURCE_RE.match(value) or HEX_RE.match(value):
@@ -346,7 +352,10 @@ def resolve_source(root: Path, source: str) -> tuple[bool, str]:
         if result.returncode != 0:
             return False, f"source 指向的 PR #{number} 不可达"
         return True, ""
-    return False, f"source 无法解析：{value}（支持 SPEC-xxx、commit:<sha>、PR#<n>）"
+    return False, (
+        f"source 无法解析：{value}"
+        "（支持 SPEC-xxx、commit:<sha>、PR#<n>、retro YYYY-MM-DD）"
+    )
 
 
 def _mtime(path: Path) -> datetime:

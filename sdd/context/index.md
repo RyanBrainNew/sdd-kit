@@ -5,7 +5,11 @@
 
 ## 条目
 
-_（暂无条目）_
+| ID | Type | Scope | Source | Verified | Status | Path |
+| --- | --- | --- | --- | --- | --- | --- |
+| PIT-0001 | pitfall | README.md, docs/STANDARD-CONFORMANCE.md, sdd/manifest.json, site/index.html, sdd/VERSION | retro 2026-11-29 | 2026-11-29 | active | sdd/context/pitfalls/PIT-0001.md |
+| PIT-0002 | pitfall | README.md, tests/test_site.py | retro 2026-11-29 | 2026-11-29 | active | sdd/context/pitfalls/PIT-0002.md |
+| PIT-0003 | pitfall | sdd/dashboard.py, sdd/view.py | retro 2026-11-29 | 2026-11-29 | active | sdd/context/pitfalls/PIT-0003.md |
 
 ## 样例
 
