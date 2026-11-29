@@ -77,6 +77,33 @@ class RecallCommandTests(SddFlowBase):
             any("Spec 不存在" in error for error in payload["errors"])
         )
 
+    def test_retro_source_is_valid_offline(self):
+        self.new_spec()
+        write_entry(
+            self,
+            "PIT-0001",
+            "pitfall",
+            ["README.md"],
+            "retro 2026-11-29",
+        )
+        payload = self.recall("check", "--write-index")
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["errors"], [])
+
+    def test_retro_source_rejects_invalid_date(self):
+        self.new_spec()
+        write_entry(
+            self,
+            "PIT-0001",
+            "pitfall",
+            ["README.md"],
+            "retro 2026-02-30",
+        )
+        payload = self.recall("check", expect=1)
+        self.assertTrue(
+            any("retro 日期不合法" in error for error in payload["errors"])
+        )
+
     def test_source_change_marks_entry_stale(self):
         self.new_spec()
         write_entry(

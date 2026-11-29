@@ -19,7 +19,8 @@ sdd/context/
 ```
 
 业务规则不进 context。FR/AC 和业务规则只放 `docs/specs/`；context 条目最多写一句
-结论，再用 `source` 指向 spec、PR 或 commit。技能和工具用法归 `skills/`，不要混进来。
+结论，再用 `source` 指向 spec、PR、commit 或 `retro YYYY-MM-DD`。技能和工具用法归
+`skills/`，不要混进来。
 
 ## 条目格式
 
