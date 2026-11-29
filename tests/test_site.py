@@ -253,6 +253,23 @@ class ReadmeTests(unittest.TestCase):
     def test_readme_is_a_front_page(self):
         self.assertLess(len(self.lines), 320)
 
+    def test_demo_artifacts_and_zero_install(self):
+        """[AC-003-5] README 必须有真实演示、工件片段和可复制的接入路径。"""
+        for expected in (
+            "## 60 秒演示",
+            "## 真实工件",
+            "human_checkpoint.required=true",
+            "python -m sdd init --target <repo>",
+            "sdd init --project order-api",
+            "sdd dashboard",
+            "sdd explorer",
+            "docs/assets/sdd-view.png",
+            "docs/specs/SPEC-DEVTOOLS-002/",
+        ):
+            self.assertIn(expected, self.text)
+        self.assertNotIn("D:\\tools", self.text)
+        self.assertNotIn("site-preview.png", self.text)
+
     def test_docs_directory_map(self):
         """README 必须解释 docs/ 与生成工件的位置。"""
         for expected in (

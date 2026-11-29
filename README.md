@@ -26,7 +26,36 @@ SDD 的核心不是写出一份规范，而是让规范在每次提交时都能�
 - **两个人工检查点。** SDD 流程内只有 Spec 确认和交付确认，其余由 `next.action` 推进；PR 审核与合并仍按仓库原有规则完成。
 - **证据随 Git。** Spec、Gate 报告、测试证据、审批记录和事件哈希链都随代码提交，可复查、可追溯。
 
-[![SDD Kit 官网首屏](docs/assets/site-preview.png)](https://ryanbrainnew.github.io/sdd-kit/)
+## 60 秒演示
+
+下面是临时 demo 仓库里的真实运行结果（命令带 `--json`；为节省版面把 JSON 压成单行，只保留关键字段，`...` 表示省略了 `context_bundle`、`session` 等输出）：
+
+```console
+$ python -m sdd resume --json
+{ "project": "order-api", "specs": [], "action": "create_spec", "start_with": "sdd start-work" }
+$ python -m sdd start-work --work-item DEMO-001 --json
+{ "spec_id": "SPEC-REQ-001", ... "human_checkpoint": { "required": true,
+  "command": "python -m sdd approve --spec SPEC-REQ-001 --human --evidence \"需求已确认\"" } }
+$ python -m sdd submit --artifact spec.md --file docs/specs/SPEC-REQ-001/spec.md --json
+{ "ok": true, "artifact": "spec.md", "awaiting_human_approval": true,
+  "message": "spec 已通过检查。现在停在人类审批点；不要继续写 design，也不要调用 approve。" }
+$ python -m sdd approve --spec SPEC-REQ-001 --human --evidence "需求已确认" --json
+{ "ok": true, "spec": "SPEC-REQ-001", "stdout": "[sdd] SPEC-REQ-001 approved -> SPEC_READY" }
+$ python -m sdd submit --artifact design.md --file docs/specs/SPEC-REQ-001/design.md --json
+{ "ok": true, "stage": "design", "completed": true, ... "next": { "state": "DESIGN_READY", "action": "write_tasks" } }
+$ python -m sdd submit --artifact tasks.md --file docs/specs/SPEC-REQ-001/tasks.md --json
+{ "ok": true, "stage": "tasks", "completed": true, ... "next": { "state": "IMPLEMENTING", "task": "T-001" } }
+$ python -m sdd submit-task --task T-001 --evidence "python -m unittest tests.test_orders.OrderPolicyTests -v -> 2 passed" --json
+{ "ok": true, "task": "T-001", "completed": true, ... "next": { "state": "VERIFYING" } }
+$ python -m sdd verify --json
+{ "ok": true, "kind": "verify", "stdout": "[sdd] run: python -m unittest discover -s tests -v\n[sdd] SPEC-REQ-001 verify passed" }
+$ python -m sdd merge --spec SPEC-REQ-001 --human --evidence "交付已确认" --json
+{ "ok": true, "spec": "SPEC-REQ-001", "stdout": "[sdd] SPEC-REQ-001 -> MERGED (交付已确认；下一步创建 PR)" }
+```
+
+两次 `approve` / `merge` 由人在终端执行；Agent 到 `human_checkpoint.required=true` 就停。`python -m sdd view --spec <spec>` 的 Gate 记录与 Task 视图（只读 HTML 截图）：
+
+![sdd view 生成的 Gate 与 Task 只读视图](docs/assets/sdd-view.png)
 
 ## 它怎么工作
 
@@ -63,49 +92,58 @@ Agent 每次会话先运行 `python -m sdd resume --json`，读取唯一的 `nex
 | `l2-strict` | 安全、迁移、破坏性变更 | G0–G5 全部人工；验证需要独立审查人 |
 | `l2-refactor` | 行为保持型存量改造 | schema 2；强调改动边界、回归证据与可回滚 |
 
-## 快速开始
+## 真实工件
 
-### 0. Windows：其他人一行安装
+不是格式说明，而是仓库里正在提交的审计面。完整文件见 [SPEC-DEVTOOLS-002](docs/specs/SPEC-DEVTOOLS-002/)。
 
-需要 Python 3.11+；不需要 pip、Node 或手动 clone。
+```markdown
+# spec.md
+### FR-001 官方标准符合性与核心优势基线
 
-```powershell
-irm https://raw.githubusercontent.com/RyanBrainNew/sdd-kit/main/install.ps1 | iex
+- 用户场景：平台维护者、合规人员和业务团队在接入或审计前判断当前能力边界，不依赖口头说明。
+- 验收条件：
+  - AC-001-1：Given 标准符合性文档已生成，When 审阅任一官方 P0–P5 或 G0–G5 条目，Then 该条目包含实现状态、对应内部动作、证据类型、责任角色和缺口说明，且状态只取“已自动、已人工、部分实现、未实现”之一。【执行路径：本地单元测试 + 人工评审】
 
-cd D:\repos\order-api
-sdd init --test-command "python -m pytest -q" --ci gitlab
+# tasks.md（列已压缩）
+| Task ID | 任务描述 | 关联FR/AC | 单元测试类/方法 | 状态 |
+|---|---|---|---|---|
+| T-001 | 实现 FEAT 元数据、PRD 结构化追溯、G0/G1 独立检查项和稳定报告 | FR-001；FR-002；AC-001-3；…；AC-002-5 | `tests.test_evolution.TraceabilityTests#test_feat_and_prd_chain` | Done |
+
+# gates.md
+| Gate | State | Mode | Result | Evidence | At |
+| --- | --- | --- | --- | --- | --- |
+| G4 | VERIFYING | auto | PASS | T-001 至 T-010 全部完成；G4 复核通过；补充章节追加与 Python AST 测试扫描回归。 | 2026-11-23T14:06:52+08:00 |
+| G5 | PR_READY | auto | PASS | 全量 138 项测试 136 通过、2 跳过；sdd verify 证据与 AC 覆盖通过；独立审查和事件链有效。 | 2026-11-23T14:14:49+08:00 |
 ```
 
-安装脚本优先使用最新 GitHub Release 的 `sdd-kit.zip`，没有 Release 时回退到
-`main` 源码包；它把 kit 安装到 `%LOCALAPPDATA%\sdd-kit` 并把 `bin\` 加入用户
-`PATH`。离线环境可用 `-SourcePath <kit>` 本地安装。
+## 快速开始
+
+前置条件：Python 3.11+、Git；CI 可选（不装 CI 仍可本地校验）。所有命令在仓库根目录执行。
 
 ### 1. 平台团队：每个仓库接入一次
 
+Windows 可先装 console script；不需要 pip、Node 或手动 clone：
 ```powershell
-# 安装 console script 后，在业务仓库直接执行
-sdd init --test-command "python -m pytest -q" --ci gitlab
+irm https://raw.githubusercontent.com/RyanBrainNew/sdd-kit/main/install.ps1 | iex
 
-# 或从 sdd-kit 源码目录执行
-python -m sdd init --target "D:\repos\order-api" --project order-api `
-  --test-command "python -m pytest -q" --ci gitlab
+cd <repo>
+sdd init --project order-api --test-command "python -m pytest -q" --ci gitlab
+```
+macOS / Linux 或不想安装时，从 sdd-kit checkout 执行同一实现：
+```bash
+git clone https://github.com/RyanBrainNew/sdd-kit
+cd sdd-kit
+python -m sdd init --target <repo> --project order-api --test-command "python -m pytest -q" --ci gitlab
 ```
 
-默认目标是当前目录，项目 ID 取目录名。`sdd init` 自动区分 install 与 repair：
-复制或补齐 `sdd/` 核心、合并 `AGENTS.md` 托管块、写入 manifest、安装 Git Hook 与
-CI 模板；已有 `AGENTS.md` 不会被覆盖，已接入仓库重复执行是幂等的。初始化结束会
-自动运行 `verify-core` / `verify-agent`，失败即以非零退出码报错。
-
-```powershell
-# 不经过 pip 时，可把 bin/ 加入 PATH 后使用同样的命令形态
-sdd init --test-command "python -m pytest -q"
-```
-
-兼容旧入口：`python bootstrap.py --target <repo>` 仍然可用，但会打印弃用提示；
-它调用与 `sdd init` 相同的实现，不存在第二套初始化逻辑。
+`sdd init` 自动区分 install 与 repair：新仓库复制 `sdd/` 核心；已接入仓库默认只补齐缺失文件。
+它会合并 `AGENTS.md` 托管块、写入 manifest、创建 `docs/` 布局与 `docs/prd-index.md`、安装 Git Hook 和 CI 模板，
+最后运行 `verify-core` / `verify-agent`。已有 `AGENTS.md` 不会被覆盖，重复执行是幂等的。
+`--dry-run` 只打印计划不写文件；`--json` 输出稳定字段；`--force` 只刷新核心，保留
+`sdd/config.json`、`sdd/context/`、`docs/specs/` 和已有 hooks。旧入口
+`python bootstrap.py --target <repo>` 仍可用，会打印弃用提示，调用同一实现。
 
 ### 2. 开发者：每次会话恢复
-
 ```powershell
 git clone <repo>
 cd <repo>
@@ -114,8 +152,10 @@ python -m sdd resume --json
 
 没有当前需求时，只问一次工作项，然后运行 `python -m sdd start-work --work-item <id> --json`。
 
-### 3. 合并前：跑同一组校验
+### 3. 把这段发给 Agent
+> 在仓库根目录先运行 `python -m sdd resume --json`，按返回的 `next.action` 推进；不要问我 SDD 阶段，遇到 `human_checkpoint` 就停下，把要执行的命令给我。
 
+### 4. 合并前：跑同一组校验
 ```powershell
 python -m unittest discover -s tests -v
 python -m sdd verify-core
@@ -133,7 +173,7 @@ CI 执行同一组命令。核心被改、托管块漂移、工件缺失或证�
 |---|---|---|
 | 初始化 / 修复仓库 | `sdd init` | 平台团队 |
 | 恢复 / 开始 | `sdd resume` · `sdd start-work` | Agent |
-| 提交阶段工件 | `sdd submit --artifact <name> --file <path>` | Agent |
+| 提交阶段工件 | `sdd submit --artifact spec.md\|design.md\|tasks.md --file <path>` | Agent |
 | 完成一个任务 | `sdd submit-task --task T-xxx --evidence "..."` | Agent |
 | 生成 PR 正文 | `sdd report` | Agent |
 | 确认 Spec | `sdd approve --human` | 人 |
@@ -143,15 +183,27 @@ CI 执行同一组命令。核心被改、托管块漂移、工件缺失或证�
 | 校验 | `sdd check --all --stage ci` | CI |
 | 观察与追溯 | `sdd dashboard` · `sdd board` · `sdd inbox` · `sdd metrics` · `sdd events` · `sdd trace` · `sdd view` · `sdd explorer` | 人 / Agent |
 
+## 升级 sdd-kit 核心
+
+平台团队升级时，只替换 `sdd/` 核心，不碰业务仓库的配置和审计工件：
+
+```powershell
+# 从新版本 checkout 执行；已安装 console script 时也可在业务仓库执行 sdd init --force
+python -m sdd init --target <repo> --source <new-sdd-kit> --force
+```
+
+升级后按顺序运行 `python -m sdd manifest --write`、`python -m sdd verify-core`、
+`python -m sdd verify-agent`、`python -m sdd check --all --stage ci --check-git`。
+`sdd/config.json`、`sdd/context/` 和 `docs/specs/` 归业务团队维护，不能随核心覆盖；
+旧 Spec 的 `workflow.json` 快照也不会被新预设改写。推广与回滚步骤见 [ADOPTION.md](ADOPTION.md)。
+
 ## 当前版本 0.10.0
 
 0.10.0 统一仓库初始化入口为 `sdd init`，新增 install / repair 两种模式、幂等执行、
-`--dry-run` 与稳定 JSON 输出，并保留 `python bootstrap.py` 作为兼容 shim。
-同时加入跨 Spec 的只读总览看板 `dashboard`（终端摘要 / `--json` / 单文件 HTML），
-以及只读仓库事实地图 `sdd explorer`（别名 `sdd explore`）：可在 `sdd init` 之前
-扫描单仓或多仓，输出带 `evidence` 的 JSON/Markdown。
-0.9.9 的固定预设升级 `upgrade-workflow`、0.9.8 的只读 HTML 视图与 0.9.x 的追溯、
-豁免和审计能力保持不变。
+`--force`、`--dry-run` 与稳定 JSON 输出，并保留 `python bootstrap.py` 作为兼容 shim。
+同时加入只读总览看板 `dashboard`（终端摘要 / `--json` / 单文件 HTML）和仓库事实地图
+`sdd explorer`（别名 `sdd explore`，可在 `sdd init` 前扫描单仓或多仓）。
+0.9.9 的固定预设升级、0.9.8 的只读 HTML 视图与 0.9.x 的追溯、豁免和审计能力保持不变。
 
 | 状态 | 内容 |
 |---|---|
@@ -167,11 +219,11 @@ CI 执行同一组命令。核心被改、托管块漂移、工件缺失或证�
 | [docs/GUIDE.md](docs/GUIDE.md) | 完整接入、架构、MCP、全部命令与 FAQ |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 设计取舍、模块边界与分阶段落地 |
 | [ADOPTION.md](ADOPTION.md) | 从单仓库试点到多仓库推广 |
+| [LANDSCAPE.md](LANDSCAPE.md) | 与 OpenSpec、Spec Kitty、Trellis 等方案的边界 |
 | [docs/STANDARD-CONFORMANCE.md](docs/STANDARD-CONFORMANCE.md) | P0–P5 / G0–G5 的实现、证据与缺口 |
 | [sdd/agent-contract.md](sdd/agent-contract.md) | Agent 自动循环与人类检查点契约 |
 | [sdd/README.md](sdd/README.md) | 业务仓库内的执行手册 |
-| [sdd/mcp/README.md](sdd/mcp/README.md) | 可选 MCP 适配器与部署 |
-| [deploy/README.md](deploy/README.md) | 共享 MCP 的容器部署 |
+| [sdd/mcp/README.md](sdd/mcp/README.md) · [deploy/README.md](deploy/README.md) | 可选 MCP 适配器与共享部署 |
 | [docs/GITHUB-ABOUT.md](docs/GITHUB-ABOUT.md) | 仓库 About 文案、Topics 与 Homepage |
 
 ## 仓库结构
@@ -179,58 +231,34 @@ CI 执行同一组命令。核心被改、托管块漂移、工件缺失或证�
 ```text
 AGENTS.md                  # 项目规则 + SDD 托管块
 bootstrap.py               # 兼容 shim；调用 sdd init 的同一实现
-docs/
-  GUIDE.md
-  prd-index.md             # 工作项 → FEAT → Spec 追溯
-  specs/<Spec ID>/         # 需求工件；阅读顺序见下一节
-sdd/
-  scripts/sdd.py           # 唯一状态机
-  bootstrap.py             # sdd init 的 install / repair 实现
-  core.py                  # 会话指针与 CLI 编排
-  cli.py                   # python -m sdd
-  dashboard.py             # 跨 Spec 只读总览
-  explorer.py              # 只读单仓/多仓事实地图
-  workflows/               # l2-standard / l2-hotfix / l2-strict / l2-refactor
-  templates/               # 六个阶段骨架
-  prompts/                 # Agent 方法层
-  context/                 # 服务卡、契约、ADR、术语
-  reports/<Spec ID>/       # gate0-report.md ... gate5-report.md
-  mcp/                     # 可选 MCP 适配器
+docs/                      # GUIDE、prd-index、specs/<Spec ID>/
+sdd/                       # scripts/sdd.py（唯一状态机）、core/cli/dashboard、explorer、
+                           # workflows、templates、prompts、context、reports、mcp
 site/                      # GitHub Pages 官网
 tests/                     # 单元、CLI、站点与集成测试
 ```
 
 ## 怎么看 docs/ 产物
 
-`docs/` 是随代码提交的审计面，不是官网，也不是临时输出。入口是 `docs/prd-index.md`：先按工作项或 FEAT 找到 Spec ID，再进入 `docs/specs/<Spec ID>/`。
+`docs/` 是随代码提交的审计面，不是官网。入口是 `docs/prd-index.md`：先按工作项或 FEAT 找到 Spec ID，再进入 `docs/specs/<Spec ID>/`。
 
-`docs/` 顶层：`GUIDE.md` 是完整指南，`prd-index.md` 是追溯入口，`STANDARD-CONFORMANCE.md` 是 P0–P5 / G0–G5 基线，`specs/` 是每个需求的审计工件。
+如果只看三份：`spec.md` 看范围，`gates.md` 看结论，`verification.md` 看证据。完整阅读顺序、角色视角和审计方法在 [GUIDE](docs/GUIDE.md)。
 
-如果只看三份：`spec.md` 看范围，`gates.md` 看结论，`verification.md` 看证据。
-
-| 顺序 | 文件 | 回答什么问题 | 谁维护 |
-|---|---|---|---|
-| 1 | `spec.md` | 做什么、不做什么、FR/AC 是否闭合 | Agent 写，`sdd submit` 校验 |
-| 2 | `design.md` | 怎么做、模块边界、接口契约、风险与回滚 | Agent 写，CLI 校验 |
-| 3 | `tasks.md` | 怎么拆、依赖顺序、每条 AC 由哪个 Task/测试覆盖 | Agent 写，CLI 校验 |
-| 4 | `verification.md` | 每条 AC 怎么验、跑了什么命令、结果如何 | Agent 写，`sdd verify` 追加证据 |
-| 5 | `gates.md` | G0–G5 是否通过、人工还是自动、证据和时间 | CLI 追加 |
-| 6 | `context.md` / `unknowns.md` / `decisions.md` | 调研事实、未决问题、关键取舍 | Agent 维护 |
-| 7 | `workflow.json` | 本次 Spec 固定了哪套工作流 | 创建 Spec 时快照 |
-| 8 | `state.json` / `events.jsonl` | 当前状态、审批、产物哈希、审计事件链 | 只能由 CLI 写 |
-| 9 | `verification-evidence.jsonl` / `PR_BODY.md` | 原始测试证据 / 生成的 PR 正文 | `sdd verify` / `sdd report` |
-
-按角色看：
-
-- **产品 / 负责人**：`spec.md` → `gates.md` → `verification.md`，重点看范围、AC、未决问题和 Gate 结论。
-- **开发**：`design.md` → `tasks.md` → `context.md` / `decisions.md`，重点看边界、依赖和取舍。
-- **审计 / 复盘**：`verification-evidence.jsonl` → `gates.md` → `events.jsonl` → `state.json`，重点看命令、退出码、产物哈希和审批链。
+| 文件 | 回答什么问题 | 谁维护 |
+|---|---|---|
+| `spec.md` / `design.md` | 做什么、不做什么、怎么做、风险与回滚 | Agent 写，`sdd submit` 校验 |
+| `tasks.md` | 怎么拆、每条 AC 由哪个 Task/测试覆盖 | Agent 写，CLI 校验 |
+| `verification.md` | 每条 AC 怎么验、跑了什么命令、结果如何 | Agent 写，`sdd verify` 追加证据 |
+| `gates.md` | G0–G5 是否通过、人工还是自动、证据和时间 | CLI 追加 |
+| `context.md` / `unknowns.md` / `decisions.md` | 调研事实、未决问题、关键取舍 | Agent 维护 |
+| `workflow.json` / `state.json` / `events.jsonl` | 固定的工作流、当前状态、审批与哈希链 | 只能由 CLI 写 |
+| `verification-evidence.jsonl` / `PR_BODY.md` | 原始测试证据 / 生成的 PR 正文 | `sdd verify` / `sdd report` |
 
 不想直接读 JSON 时，用 `python -m sdd dashboard` 看跨 Spec 总览，用 `python -m sdd view --spec <spec>` 看单 Spec 详情；`python -m sdd board` 看整体进度；`python -m sdd events --spec <spec>` 看审计链；`python -m sdd trace --test/--ac/--commit ...` 反查 test、AC、commit 到 Spec 的链路。
 
-`gates.md` 是摘要；详细检查在 `sdd/reports/<Spec ID>/gateN-report.md`。`change-set.md`、`review-findings.json`、`history/` 只在变更审批、独立审查或回退时出现。
-
-不要手改 `state.json`、`events.jsonl`、`gates.md`、`workflow.json` 或 `verification-evidence.jsonl`；它们由 CLI 写入，手改会破坏哈希链或 Gate 证据。`docs/` 只随代码提交，`site/` 才是公开发布的官网；Pages 工作流只上传 `site/`。
+`gates.md` 是摘要；详细检查在 `sdd/reports/<Spec ID>/gateN-report.md`。不要手改
+`state.json`、`events.jsonl`、`gates.md`、`workflow.json` 或 `verification-evidence.jsonl`。
+`docs/` 只随代码提交，`site/` 才是公开发布的官网。
 
 ## 适合与不适合
 
@@ -247,6 +275,10 @@ tests/                     # 单元、CLI、站点与集成测试
 - 没有 Git 或 CI，无法留下可校验证据
 - 需要集中式 Web 审批台；当前只有 CLI 与 MCP
 - 希望工具替代需求判断或代码评审
+
+OpenSpec、Spec Kitty、Trellis 更偏“把 SDD 做成顺手的 Agent 工作流”；sdd-kit 额外把
+公司 L2 的 Gate、证据链和 CI 硬校验放进仓库。它们可以叠用，不是替代关系；选型对照见
+[LANDSCAPE.md](LANDSCAPE.md)。
 
 ## 开发
 
