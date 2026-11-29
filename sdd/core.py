@@ -1048,6 +1048,27 @@ class Workspace:
             "session": self.session_info(),
         }
 
+    def recall_harvest(self, spec: str, write: bool = False) -> dict[str, Any]:
+        args = ["recall", "harvest", "--spec", spec, "--json"]
+        if write:
+            args.append("--write")
+        return self._json(self._run(args))
+
+    def recall_check(self, write_index: bool = False) -> dict[str, Any]:
+        args = ["recall", "check", "--json"]
+        if write_index:
+            args.append("--write-index")
+        result = self._run(args, accept_exit=(0, 1))
+        payload = self._json(result)
+        payload["exit_code"] = result.returncode
+        return payload
+
+    def recall_list(self, write_index: bool = False) -> dict[str, Any]:
+        args = ["recall", "list", "--json"]
+        if write_index:
+            args.append("--write-index")
+        return self._json(self._run(args))
+
     def unblock(
         self, spec: str | None, evidence: str, approver: str | None = None
     ) -> dict[str, Any]:

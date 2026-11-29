@@ -169,3 +169,60 @@ CI 会自动检查工件和追溯关系，不通过就补，不要绕过。
 - 不要在第一个月就接全量微服务；
 - 不要为了全自动而绕过高风险 Gate；
 - 不要把 MCP 当成能直接改所有人本地仓库的魔法。
+
+## 10. 知识沉淀与 `sdd recall`
+
+试点稳定后，把“每次都重新踩一遍”的约定和坑沉淀进 `sdd/context/`。不要新开知识库：
+业务规则仍在 `docs/specs/`，context 只放一句话和指针。
+
+```powershell
+python -m sdd recall harvest --spec SPEC-ORDER-001          # 只输出候选
+python -m sdd recall harvest --spec SPEC-ORDER-001 --write  # 人确认后落盘，按 id 幂等
+python -m sdd recall check                                  # schema/source/stale/index 门禁
+python -m sdd recall list --write-index                     # 浏览并重新生成 index.md
+```
+
+真实 convention 样例：
+
+```markdown
+---
+id: CONV-0001
+type: convention
+scope: ["sdd/scripts/sdd.py", "tests/test_sdd.py"]
+source: SPEC-DEVTOOLS-002#FR-003
+verified_at: 2026-11-29
+status: active
+supersedes: null
+---
+
+## context_bundle 只按 scope 注入
+
+只把匹配当前 Task 路径的条目放进 `recall`，不注入整份 `index.md`。
+**证据**：`sdd/scripts/sdd.py:5395`
+**失效条件**：需要跨仓语义检索时重新评估。
+```
+
+真实 pitfall 样例：
+
+```markdown
+---
+id: PIT-0001
+type: pitfall
+scope: ["sdd/scripts/sdd.py", "tests/test_evolution.py"]
+source: SPEC-DEVTOOLS-002#AC-003-3
+verified_at: 2026-11-29
+status: active
+supersedes: null
+---
+
+## 空 context_bundle 字段漂移
+
+- 触发条件：给 empty_context_bundle() 增加字段，却只改任务态分支。
+- 症状：没有当前 Task 时 bundle 缺少新字段，schema 断言失败。
+- 正确做法：空态、任务态和测试断言一起改。
+
+**证据**：`sdd/scripts/sdd.py:5038`
+```
+
+推广时只要求两件事：`harvest` 默认不写、只有人确认后才 `--write`；`check` 进了
+`merge` 前的 CI，失败就补条目或更新 `verified_at`，不要手改 `index.md`。

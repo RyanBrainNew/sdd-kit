@@ -37,6 +37,11 @@ python -m sdd explorer --workspace ..\workspace.json --json
 `unknowns.md` 和 `sdd/context/` 提供带 `evidence` 的候选事实，不替代
 `sdd context` 或 `context_bundle`。
 
+归档时的知识沉淀是人工确认动作：Agent 可以运行
+`python -m sdd recall harvest --spec <spec>` 提议候选，但只有人确认后才能加
+`--write`；`sdd recall check` 是归档前 Gate 的一部分，不新增 SDD 阶段，
+不写 `state.json` / `events.jsonl`。
+
 ## 2. 自动循环
 
 1. 读取 `next.action`、`next.step_id`、`next.kind`、`next.prompt_file`、

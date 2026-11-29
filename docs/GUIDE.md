@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.10.0。
+> 文中文件路径默认相对仓库根目录。当前版本 0.11.0。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.10.0`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.11.0`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -919,6 +919,73 @@ Agent 在写 Spec/Design 前先读这些内容，把调研事实写进当前 Spe
 4. 最后补术语表。
 
 不要一开始追求“全量知识库”。只记录仍会影响下一次改动的事实，按需增长。
+
+### 9.1 知识沉淀：`sdd recall`
+
+`sdd/context/` 不只是服务卡和 ADR，还承载两类会改变下一次改动的知识：
+
+- `conventions/`：跨 Spec 的技术约定，能写成 lint/Gate 的优先写成检查；
+- `pitfalls/`：踩坑记录，必须同时写清触发条件、症状和正确做法。
+
+业务规则仍只放 `docs/specs/` 和 FR/AC；context 条目只写一句话 + 指向 spec、PR 或
+commit 的 `source`，禁止复制规则正文。`index.md` 由工具生成，不能手写；技能和流程
+用法留在 `skills/`，不进 context。
+
+三个命令：
+
+```powershell
+python -m sdd recall harvest --spec SPEC-ORDER-001          # 默认只打印候选
+python -m sdd recall harvest --spec SPEC-ORDER-001 --write  # 人确认后落盘，按 id 幂等
+python -m sdd recall check                                  # 校验 schema/source/stale/index
+python -m sdd recall list                                   # 浏览条目
+```
+
+`harvest` 默认是纯规则提取：从 Spec delta、`gates.md` 失败行、`state.json` 的返工记录、
+`review-findings.json` 和 Spec 约束里抽候选，不调用 LLM。`check` 会校验 front-matter、
+`source` 是否可达，以及 `source` 指向的 Spec 在 `verified_at` 之后是否改过；改过就列入
+`stale` 清单并以非零退出。`merge` 前的 CI Gate 会调用同一个 `check`，不通过不能归档。
+
+真实 convention 样例（`sdd/context/conventions/CONV-0001-example.md`）：
+
+```markdown
+---
+id: CONV-0001
+type: convention
+scope: ["sdd/scripts/sdd.py", "tests/test_sdd.py"]
+source: SPEC-DEVTOOLS-002#FR-003
+verified_at: 2026-11-29
+status: active
+supersedes: null
+---
+
+## context_bundle 只按 scope 注入
+
+只把匹配当前 Task 路径的条目放进 `recall`，不注入整份 `index.md`。
+**证据**：`sdd/scripts/sdd.py:5395`
+**失效条件**：需要跨仓语义检索时重新评估。
+```
+
+真实 pitfall 样例（`sdd/context/pitfalls/PIT-0001-example.md`）：
+
+```markdown
+---
+id: PIT-0001
+type: pitfall
+scope: ["sdd/scripts/sdd.py", "tests/test_evolution.py"]
+source: SPEC-DEVTOOLS-002#AC-003-3
+verified_at: 2026-11-29
+status: active
+supersedes: null
+---
+
+## 空 context_bundle 字段漂移
+
+- 触发条件：给 empty_context_bundle() 增加字段，却只改任务态分支。
+- 症状：没有当前 Task 时 bundle 缺少新字段，schema 断言失败。
+- 正确做法：空态、任务态和测试断言一起改。
+
+**证据**：`sdd/scripts/sdd.py:5038`
+```
 
 ---
 

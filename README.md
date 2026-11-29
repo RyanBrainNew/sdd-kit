@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验；人在 SDD 流程内只做两个决定：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.10.0-5ee7a8)
+![version](https://img.shields.io/badge/version-0.11.0-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -197,20 +197,22 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 `sdd/config.json`、`sdd/context/` 和 `docs/specs/` 归业务团队维护，不能随核心覆盖；
 旧 Spec 的 `workflow.json` 快照也不会被新预设改写。推广与回滚步骤见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.10.0
+## 当前版本 0.11.0
 
-0.10.0 统一仓库初始化入口为 `sdd init`，新增 install / repair 两种模式、幂等执行、
-`--force`、`--dry-run` 与稳定 JSON 输出，并保留 `python bootstrap.py` 作为兼容 shim。
-同时加入只读总览看板 `dashboard`（终端摘要 / `--json` / 单文件 HTML）和仓库事实地图
-`sdd explorer`（别名 `sdd explore`，可在 `sdd init` 前扫描单仓或多仓）。
-0.9.9 的固定预设升级、0.9.8 的只读 HTML 视图与 0.9.x 的追溯、豁免和审计能力保持不变。
+0.11.0 新增知识沉淀层 `sdd recall harvest|check|list`：归档前从 spec、Gate、返工和
+review 证据提取候选，`check` 校验 scope/source、标记 stale 条目并比对生成的
+`sdd/context/index.md`；`resume` 的 `context_bundle` 按 scope 取 top-N。
+0.10.0 的初始化、看板和 explorer 能力保持不变。
 
 | 状态 | 内容 |
 |---|---|
-| 已交付 | [只读 HTML 视图 #1](https://github.com/RyanBrainNew/sdd-kit/issues/1) · [外部 Runner 契约 #2](https://github.com/RyanBrainNew/sdd-kit/issues/2) · [固定预设升级 #3](https://github.com/RyanBrainNew/sdd-kit/issues/3) · [治理闭环 #8](https://github.com/RyanBrainNew/sdd-kit/issues/8) · [统一初始化 #29](https://github.com/RyanBrainNew/sdd-kit/issues/29) · [只读仓库事实地图 #30](https://github.com/RyanBrainNew/sdd-kit/issues/30) · [总览看板 #31](https://github.com/RyanBrainNew/sdd-kit/issues/31) |
+| 已交付 | [只读 HTML 视图 #1](https://github.com/RyanBrainNew/sdd-kit/issues/1) · [外部 Runner 契约 #2](https://github.com/RyanBrainNew/sdd-kit/issues/2) · [固定预设升级 #3](https://github.com/RyanBrainNew/sdd-kit/issues/3) · [治理闭环 #8](https://github.com/RyanBrainNew/sdd-kit/issues/8) · [统一初始化 #29](https://github.com/RyanBrainNew/sdd-kit/issues/29) · [只读仓库事实地图 #30](https://github.com/RyanBrainNew/sdd-kit/issues/30) · [总览看板 #31](https://github.com/RyanBrainNew/sdd-kit/issues/31) · [知识沉淀层 #36](https://github.com/RyanBrainNew/sdd-kit/issues/36) |
 | 总纲 | [轻量、可自定义、全链路可溯源的执行内核 #7](https://github.com/RyanBrainNew/sdd-kit/issues/7) |
 
 未开发能力不会出现在命令表里，也不会在站点上冒充已交付。
+
+## 知识沉淀（sdd recall）
+`harvest` 默认只输出候选，`--write` 才落盘且按 id 幂等；`check` 校验 front-matter/source、source 变更后标 stale 并比对生成索引，`list` 浏览条目。完整样例见 [convention](sdd/context/conventions/CONV-0001-example.md) 与 [pitfall](sdd/context/pitfalls/PIT-0001-example.md)，字段说明见 [sdd/context/README.md](sdd/context/README.md)。
 
 ## 文档
 
@@ -312,6 +314,6 @@ Copyright 2026 RyanBrainNew
 
 <div align="center">
 
-**SDD Kit 0.10.0** · 把 SDD 装进仓库
+**SDD Kit 0.11.0** · 把 SDD 装进仓库
 
 </div>
