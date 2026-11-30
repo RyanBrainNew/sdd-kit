@@ -41,6 +41,8 @@ def _print_human(payload: dict[str, Any]) -> None:
                     f"[sdd] {action.get('action')}: "
                     f"{action.get('path')}{suffix}"
                 )
+            for item in payload.get("notices", []):
+                print(f"[sdd] {item}")
             for item in payload.get("preserved", []):
                 print(f"[sdd] kept existing {item}")
             for item in payload.get("warnings", []):
@@ -1045,6 +1047,7 @@ def main(argv: list[str] | None = None) -> int:
                 "project": None,
                 "actions": [],
                 "warnings": [],
+                "notices": [],
                 "preserved": [],
                 "checks": [],
                 "errors": [str(exc)],

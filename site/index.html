@@ -26,7 +26,7 @@
           <circle cx="22" cy="24" r="2" fill="currentColor"/>
         </svg>
         <span class="brand-name">SDD Kit</span>
-        <span class="brand-version">0.11.1</span>
+        <span class="brand-version">0.11.2</span>
       </a>
 
       <nav class="nav-links" id="nav-links" aria-label="主导航">
@@ -214,39 +214,42 @@
         <div class="section-head">
           <p class="section-no">05 / 开始</p>
           <h2 id="quick-title">接入一次，之后 clone 即用。</h2>
-          <p class="section-lead">平台团队做一次 sdd init；开发者不初始化、不装插件、不记阶段。</p>
+          <p class="section-lead">人只做三件事：安装、sdd init、两次人工确认；其余交给 Agent。</p>
         </div>
         <div class="quick-grid">
           <article class="quick-card">
-            <span class="quick-step">平台团队 · 安装一次，每仓库 init 一次</span>
+            <span class="quick-step">① 终端 · 安装并初始化（一次）</span>
             <h3>接入</h3>
             <div class="code">
               <div class="code-bar"><span>powershell</span><button class="copy" type="button" data-copy>复制</button></div>
               <pre><code>irm https://raw.githubusercontent.com/RyanBrainNew/sdd-kit/main/install.ps1 | iex
+cd &lt;你的仓库&gt;
 sdd init</code></pre>
             </div>
+            <p class="micro">自动探测测试命令；探测到会写入 <code>sdd/config.json</code>，可用 <code>--test-command</code> 覆盖。</p>
           </article>
           <article class="quick-card">
-            <span class="quick-step">开发者 · 每次会话</span>
-            <h3>恢复</h3>
+            <span class="quick-step">② 对 Agent 说一句话</span>
+            <h3>对话</h3>
             <div class="code">
-              <div class="code-bar"><span>powershell</span><button class="copy" type="button" data-copy>复制</button></div>
-              <pre><code>python -m sdd resume --json</code></pre>
+              <div class="code-bar"><span>prompt</span><button class="copy" type="button" data-copy>复制</button></div>
+              <pre><code>用 sdd 开始做订单导出功能</code></pre>
             </div>
+            <p class="micro">Agent 会运行 <code>python -m sdd resume --json</code>，按 <code>next.action</code> 推进，只在人工检查点停下。</p>
           </article>
           <article class="quick-card">
-            <span class="quick-step">合并前 · 每次</span>
-            <h3>校验</h3>
+            <span class="quick-step">③ 终端 · 两次人工确认</span>
+            <h3>确认</h3>
             <div class="code">
               <div class="code-bar"><span>powershell</span><button class="copy" type="button" data-copy>复制</button></div>
-              <pre><code>python -m sdd verify-core
-python -m sdd verify-agent
-python -m sdd check --all --stage ci</code></pre>
+              <pre><code>sdd approve --spec &lt;spec&gt; --human --evidence "需求已确认"
+sdd merge --spec &lt;spec&gt; --human --evidence "交付已确认"</code></pre>
             </div>
+            <p class="micro"><code>approve</code> / <code>merge</code> 必须由人执行；Agent 会把确切命令给你。</p>
           </article>
         </div>
-        <p class="micro">完整命令与接入参数见 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/sdd/README.md">sdd/README.md</a>。</p>
-        <a class="section-next" href="#roadmap">06 / 现状：0.11.1 已闭环 <span>→</span></a>
+        <p class="micro">可选参数与平台批量接入见 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/sdd/README.md">sdd/README.md</a> 与 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/ADOPTION.md">ADOPTION.md</a>。Agent 与 CI 仍会运行 <code>python -m sdd verify-core</code>、<code>python -m sdd verify-agent</code> 和 <code>sdd check --all --stage ci</code>。</p>
+        <a class="section-next" href="#roadmap">06 / 现状：0.11.2 已闭环 <span>→</span></a>
       </div>
     </section>
 
@@ -254,13 +257,13 @@ python -m sdd check --all --stage ci</code></pre>
       <div class="container">
         <div class="section-head">
           <p class="section-no">06 / 现状</p>
-          <h2 id="roadmap-title">0.11.1，从探索到交付闭环。</h2>
-          <p class="section-lead">流程、证据、运行视图、统一初始化、跨 Spec 总览与仓库探索都已落地。下一项公开在 Issues。</p>
+          <h2 id="roadmap-title">0.11.2，从探索到交付闭环。</h2>
+          <p class="section-lead">README 已按受众重写；init 会自动探测测试命令。流程、证据、运行视图、统一初始化、跨 Spec 总览与仓库探索都已落地。下一项公开在 Issues。</p>
         </div>
         <div class="status-strip">
           <div class="status-item">
-            <span class="status-label">0.11.1 · 已交付</span>
-            <p class="status-text">统一初始化 <code>sdd init</code> · 跨 Spec 总览 <code>sdd dashboard</code> · 只读事实地图 <code>sdd explorer</code></p>
+            <span class="status-label">0.11.2 · 已交付</span>
+            <p class="status-text">README 受众重写 · init 自动探测测试命令 · 统一初始化 <code>sdd init</code> · 跨 Spec 总览 <code>sdd dashboard</code> · 只读事实地图 <code>sdd explorer</code></p>
           </div>
           <div class="status-item">
             <span class="status-label">0.9.9 · 已交付</span>
@@ -330,7 +333,7 @@ python -m sdd check --all --stage ci</code></pre>
           </details>
           <details>
             <summary>为什么只有两个人工检查点？</summary>
-            <p>Spec 确认和交付确认是仅有的高价值判断；其余由测试、Gate 和证据保证。</p>
+            <p>Spec 确认和交付确认是仅有的高价值判断；其余由测试、Gate 和证据保证。<code>approve</code> / <code>merge</code> 强制 <code>--human</code>，MCP 不暴露，Agent 不能代跑。</p>
           </details>
         </div>
       </div>
@@ -350,7 +353,7 @@ python -m sdd check --all --stage ci</code></pre>
           <span class="brand-name">SDD Kit</span>
         </a>
         <p>把 SDD 装进仓库，让 Agent 按同一套规则交付。</p>
-        <p class="footer-fine">0.11.1 · Apache-2.0 · © 2026 SDD Kit</p>
+        <p class="footer-fine">0.11.2 · Apache-2.0 · © 2026 SDD Kit</p>
       </div>
       <nav class="footer-links" aria-label="文档链接">
         <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/README.md">README</a>

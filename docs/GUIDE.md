@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.11.1。
+> 文中文件路径默认相对仓库根目录。当前版本 0.11.2。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.11.1`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.11.2`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -51,11 +51,10 @@
 接入时由平台团队执行一次：
 
 ```powershell
-python -m sdd init --target "D:\repos\order-api" --project order-api `
-  --test-command "python -m pytest -q" --ci gitlab
+python -m sdd init --target "D:\repos\order-api"
 ```
 
-安装 console script 后，也可以在业务仓库直接执行 `sdd init`。`sdd init` 会做这些事：
+安装 console script 后，也可以在业务仓库直接执行 `sdd init`。`--project`、`--test-command`、`--ci` 都是可选项；未传 `--test-command` 时，`sdd init` 会通过 explorer 的库调用探测测试命令，探测到就写入 `sdd/config.json`，探测不到才 warning。`sdd init` 会做这些事：
 
 1. 新仓库复制 `sdd/` 核心；已接入仓库默认只补齐缺失文件；
 2. 保留业务仓库已有的 `sdd/config.json` 项目配置；
@@ -329,8 +328,8 @@ DRAFT
 | 步骤 | 人做什么 | 命令/产物 |
 |---|---|---|
 | 1 | 选一个试点仓库 | 建议先选一个小型微服务或前端项目 |
-| 2 | 执行初始化 | `sdd init --project ... --test-command ... --ci ...`（源码目录用 `python -m sdd init --target ...`） |
-| 3 | 补项目事实 | 在 `AGENTS.md` 写技术栈、构建、测试命令；在 `sdd/config.json` 配 `test_commands` |
+| 2 | 执行初始化 | `sdd init`（默认探测测试命令；需要时再加 `--project` / `--test-command` / `--ci`） |
+| 3 | 补项目事实 | 在 `AGENTS.md` 写技术栈、目录、代码风格；`sdd/config.json` 的 `test_commands` 已由 init 探测或手动覆盖 |
 | 4 | 配 CODEOWNERS | `sdd/` 归平台团队 review |
 | 5 | 开接入 PR | CI 通过后合并 |
 
@@ -378,41 +377,38 @@ Windows 上其他人可以先用 `irm` 安装 `sdd` 命令（需要 Python 3.11+
 irm https://raw.githubusercontent.com/RyanBrainNew/sdd-kit/main/install.ps1 | iex
 
 cd D:\repos\order-api
-sdd init --project order-api --test-command "python -m pytest -q" --ci gitlab
+sdd init
 ```
+
+主路径只有 `sdd init`。它未传 `--test-command` 时会通过 explorer 的库调用探测测试命令：探测到就写入 `sdd/config.json`，并提示可用 `--test-command` 覆盖；探测不到才 warning。
 
 安装脚本优先下载最新 GitHub Release 的 `sdd-kit.zip`，没有 Release 时回退到
 `main` 源码包；默认安装到 `%LOCALAPPDATA%\sdd-kit`，并把 `bin\` 加入用户
 `PATH`。离线环境用 `-SourcePath <kit>`。
 
-在 sdd-kit 源码目录内也可以直接初始化：
+macOS / Linux 或不想安装 console script 时，在 sdd-kit 源码目录内执行：
 
-```powershell
-python -m sdd init --target "D:\repos\order-api" --project order-api `
-  --test-command "python -m pytest -q" --ci gitlab
+```bash
+git clone https://github.com/RyanBrainNew/sdd-kit
+cd sdd-kit
+python -m sdd init --target /path/to/repo
 ```
 
-安装后也可在目标仓库直接执行：
+可选参数只在需要时加：
 
-```powershell
-sdd init --test-command "python -m pytest -q" --ci gitlab
-```
-
-兼容入口 `python bootstrap.py --target <repo>` 调用同一实现并打印弃用提示。
-
-参数：
-
-| 参数 | 说明 |
+| 参数 | 什么时候需要 |
 |---|---|
-| `--target` | 业务仓库根目录 |
-| `--project` | 写入 `sdd/config.json` 的项目 ID |
-| `--test-command` | `sdd verify` 执行的测试命令，可重复 |
-| `--ci` | `none` / `github` / `gitlab` / `both` |
-| `--no-hooks` | 不安装 `.githooks` |
-| `--no-agent` | 不合并 `AGENTS.md` 托管块 |
-| `--force` | 刷新核心，保留 `config.json`、`context/`、`docs/specs/` |
+| `--project` | 目录名不是想要的项目 ID |
+| `--test-command` | 探测不到，或要覆盖探测结果；可重复 |
+| `--ci` | 需要生成 `none` / `github` / `gitlab` / `both` 模板 |
+| `--target` | 从 sdd-kit 源码目录初始化另一个仓库 |
+| `--force` | 刷新核心，保留 `config.json`、`context/`、`docs/specs/` 和已有 hooks |
 | `--dry-run` | 只输出计划动作，不写文件 |
-| `--json` | 输出稳定 JSON，包含 mode/actions/warnings/checks |
+| `--json` | 输出稳定 JSON，包含 mode/actions/notices/warnings/checks |
+| `--no-hooks` / `--no-agent` | 不安装 `.githooks` / 不合并 `AGENTS.md` 托管块 |
+| `--source` | 离线或指定核心来源 |
+
+平台团队批量接入、试点选择与回滚见 [ADOPTION.md](../ADOPTION.md)。兼容入口 `python bootstrap.py --target <repo>` 调用同一实现并打印弃用提示。
 
 ### 5.2 接入后检查
 
