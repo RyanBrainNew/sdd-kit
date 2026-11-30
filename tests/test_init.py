@@ -119,6 +119,49 @@ class InitCliTest(unittest.TestCase):
         )
         self.assertIn("sdd/bootstrap.py", manifest["files"])
 
+    def test_detects_test_command_when_flag_is_omitted(self):
+        target = self.base / "detected"
+        target.mkdir()
+        (target / "pyproject.toml").write_text(
+            "[project]\n"
+            "name = 'detected'\n"
+            "\n"
+            "[tool.pytest.ini_options]\n"
+            "addopts = '-q'\n",
+            encoding="utf-8",
+        )
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        self.assertEqual(
+            payload["notices"],
+            ["探测到 python -m pytest -q，可用 --test-command 覆盖"],
+        )
+        config = json.loads(
+            (target / "sdd" / "config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(config["test_commands"], ["python -m pytest -q"])
+
+    def test_warns_when_test_command_cannot_be_detected(self):
+        target = self.base / "no-tests"
+        target.mkdir()
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["notices"], [])
+        self.assertTrue(
+            any(
+                "未探测到测试命令" in item
+                for item in payload["warnings"]
+            )
+        )
+        config = json.loads(
+            (target / "sdd" / "config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(config["test_commands"], [])
+
     def test_second_run_is_repair_and_keeps_files_unchanged(self):
         target = self.base / "demo"
         target.mkdir()

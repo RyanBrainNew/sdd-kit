@@ -14,11 +14,13 @@
   -> CI 做最终硬校验
 ```
 
+正常使用只有三步：安装 `sdd`、每个仓库执行一次 `sdd init`、在 Agent 提示时执行 `approve` / `merge`。其余由 Agent 按 `resume` 返回的 `next.action` 推进。
+
 ## 1. 人需要做的事
 
 | 时机 | 人做什么 | 命令 |
 |---|---|---|
-| 仓库接入（平台团队，一次） | 执行 `sdd init`、补项目事实、配 CODEOWNERS | `sdd init ...`（源码目录用 `python -m sdd init --target ...`） |
+| 仓库接入（平台团队，一次） | 执行 `sdd init`、补项目事实、配 CODEOWNERS | `sdd init`（可选 `--project` / `--test-command` / `--ci`；源码目录用 `python -m sdd init --target ...`） |
 | 每个需求 | 审 `spec.md` 并确认 | `python -m sdd approve --spec <spec> --human --evidence "需求已确认"` |
 | 审批后范围变化 | 审 change-set 并重新确认 Spec | `python -m sdd reapprove --spec <spec> --human --reason "..." --evidence "需求重新确认"` |
 | 每个需求 | 确认交付 | `python -m sdd merge --spec <spec> --human --evidence "交付已确认"` |
@@ -27,6 +29,8 @@
 
 `approve`、`reapprove`、`merge`、`unblock` 都强制 `--human`；Agent 不得代替。
 旧入口 `python bootstrap.py ...` 仍可用，但会打印弃用提示并调用同一实现。
+
+`sdd init` 未传 `--test-command` 时会通过 explorer 的库调用探测测试命令：探测到就写入 `sdd/config.json` 并提示可用 `--test-command` 覆盖；探测不到才 warning。
 
 Windows 一行安装（需要 Python 3.11+）：
 
@@ -276,7 +280,7 @@ Agent 在写 Spec/Design 前先读：
 | 还有 TODO/占位符 | 补完工件，不要删检查 |
 | 有 `[NEEDS CLARIFICATION]` | 停下问一个具体问题 |
 | Hook 不生效 | `git config core.hooksPath .githooks` |
-| 测试命令为空 | 配置 `sdd/config.json` 的 `test_commands` |
+| 测试命令为空 | 重新执行 `sdd init`（不传 `--test-command`）让 explorer 探测，或手动配置 `sdd/config.json` 的 `test_commands` |
 | Agent 想改 `state.json` | 拒绝；改用 `submit` / `submit-task` / `block` |
 | Agent 想 approve/reapprove/merge | 拒绝；这是人类动作 |
 | `verify-core` 失败 | 恢复平台发布版本，或由平台团队重新生成 manifest |

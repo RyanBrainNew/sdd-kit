@@ -117,6 +117,7 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
         "project": None,
         "actions": [],
         "warnings": [],
+        "notices": [],
         "preserved": [],
         "checks": [],
         "errors": [],
@@ -233,6 +234,16 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
         args.test_command,
         explicit_project=bool(args.project),
     )
+    detected_commands: list[str] = []
+    if not args.test_command and not desired_config.get("test_commands"):
+        detected_commands = _detect_test_commands(target)
+        if detected_commands:
+            desired_config["test_commands"] = detected_commands
+            payload["notices"].append(
+                "探测到 "
+                + " | ".join(detected_commands)
+                + "，可用 --test-command 覆盖"
+            )
     if desired_config != existing_config or not config_path.is_file():
         payload["actions"].append(
             {"action": "write-config", "path": "sdd/config.json"}
@@ -246,9 +257,9 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
     config = desired_config if apply or desired_config else existing_config
     if not config.get("test_commands"):
         payload["warnings"].append(
-            "test_commands is empty; add it before sdd verify"
+            "未探测到测试命令；请用 --test-command 指定，否则 sdd verify 无法运行"
         )
-    elif not args.test_command:
+    elif not args.test_command and not detected_commands:
         payload["warnings"].append(
             "test commands: "
             + " | ".join(str(item) for item in config["test_commands"])
@@ -306,6 +317,7 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
 
     payload["ok"] = not payload["errors"]
     payload["warnings"] = _dedupe(payload["warnings"])
+    payload["notices"] = _dedupe(payload["notices"])
     payload["preserved"] = _dedupe(payload["preserved"])
     if args.dry_run:
         payload["warnings"].append("dry-run: no files were changed")
@@ -326,6 +338,8 @@ def render_payload(payload: dict[str, Any]) -> None:
             if action.get("files"):
                 suffix = f" ({action['files']} files)"
             print(f"[sdd] {action.get('action')}: {action.get('path')}{suffix}")
+        for item in payload.get("notices", []):
+            print(f"[sdd] {item}")
         for item in payload.get("preserved", []):
             print(f"[sdd] kept existing {item}")
         for item in payload.get("warnings", []):
@@ -493,6 +507,27 @@ def _desired_config(
     if test_commands:
         config["test_commands"] = list(test_commands)
     return config
+
+
+def _detect_test_commands(target: Path) -> list[str]:
+    """Read test commands through explorer's library API, without a subprocess."""
+    try:
+        from .explorer import run_explorer
+
+        payload = run_explorer(root=target)
+    except Exception:
+        return []
+    repos = payload.get("repos") or []
+    if not repos:
+        return []
+    commands = repos[0].get("commands", {}).get("test", [])
+    return sorted(
+        {
+            str(item["command"]).strip()
+            for item in commands
+            if isinstance(item, dict) and str(item.get("command", "")).strip()
+        }
+    )
 
 
 def _sync_managed_block(
