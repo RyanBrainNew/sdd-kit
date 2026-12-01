@@ -12,6 +12,7 @@
 | PIT-0003 | pitfall | sdd/dashboard.py, sdd/view.py | retro 2026-11-29 | 2026-11-29 | active | sdd/context/pitfalls/PIT-0003.md |
 | PIT-0004 | pitfall | sdd/scripts/recall.py, sdd/scripts/sdd.py, tests/test_recall.py | retro 2026-11-30 | 2026-11-30 | active | sdd/context/pitfalls/PIT-0004.md |
 | PIT-0005 | pitfall | tests/test_recall.py | retro 2026-11-30 | 2026-11-30 | active | sdd/context/pitfalls/PIT-0005.md |
+| PIT-0006 | pitfall | install.ps1, .github/workflows/release.yml, README.md, sdd/VERSION, tests/test_install_script.py | retro 2026-12-01 | 2026-12-01 | active | sdd/context/pitfalls/PIT-0006.md |
 
 ## 样例
 
