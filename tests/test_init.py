@@ -107,6 +107,7 @@ class InitCliTest(unittest.TestCase):
         self.assertTrue(config["require_artifact_hash"])
         self.assertEqual(config["workflow"], "l2-standard")
         self.assertEqual(config["test_commands"], [])
+        self.assertEqual(config["commit_msg_mode"], "strict")
 
         agents = (target / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("<!-- SDD:MANAGED:START -->", agents)
@@ -142,6 +143,40 @@ class InitCliTest(unittest.TestCase):
             (target / "sdd" / "config.json").read_text(encoding="utf-8")
         )
         self.assertEqual(config["test_commands"], ["python -m pytest -q"])
+
+    def test_commit_msg_mode_flag_is_written_and_idempotent(self):
+        target = self.base / "commit-mode"
+        target.mkdir()
+
+        first, _ = self.run_init(
+            target,
+            "--no-hooks",
+            "--commit-msg-mode",
+            "loose",
+        )
+
+        self.assertTrue(first["ok"])
+        config = json.loads(
+            (target / "sdd" / "config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(config["commit_msg_mode"], "loose")
+
+        second, _ = self.run_init(
+            target,
+            "--no-hooks",
+            "--commit-msg-mode",
+            "loose",
+        )
+
+        self.assertTrue(second["ok"])
+        config = json.loads(
+            (target / "sdd" / "config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(config["commit_msg_mode"], "loose")
+        self.assertNotIn(
+            "write-config",
+            [action["action"] for action in second["actions"]],
+        )
 
     def test_warns_when_test_command_cannot_be_detected(self):
         target = self.base / "no-tests"

@@ -405,6 +405,137 @@ class ExplorerTest(unittest.TestCase):
                 self.assertIn(command["confidence"], {"high", "medium", "low"})
             self.assertTrue(repo["tests"]["files"], name)
 
+    def assert_nested_package_detected(self, layout: str) -> None:
+        root = self.base / f"{layout}-layout-repo"
+        write(
+            root / layout / "package.json",
+            json.dumps(
+                {
+                    "name": f"demo-{layout}",
+                    "scripts": {"test": "vitest run"},
+                }
+            ),
+        )
+
+        payload = self.run_explorer("--repo", str(root))
+
+        commands = {
+            item["command"]: item
+            for item in payload["repos"][0]["tests"]["commands"]
+        }
+        self.assertIn("npm test", commands)
+        self.assertEqual(
+            commands["npm test"]["evidence"], [f"{layout}/package.json"]
+        )
+        self.assertEqual(commands["npm test"]["confidence"], "high")
+        self.assertEqual(payload["summary"]["test_commands"], 1)
+
+    def test_app_package_json_is_detected(self):
+        self.assert_nested_package_detected("app")
+
+    def test_web_package_json_is_detected(self):
+        self.assert_nested_package_detected("web")
+
+    def test_frontend_package_json_is_detected(self):
+        self.assert_nested_package_detected("frontend")
+
+    def test_node_modules_package_json_is_never_adopted(self):
+        root = self.base / "node-modules-repo"
+        write(
+            root / "app" / "package.json",
+            json.dumps({"name": "app", "scripts": {"test": "vitest run"}}),
+        )
+        write(
+            root / "node_modules" / "evil" / "package.json",
+            json.dumps({"name": "evil", "scripts": {"test": "jest"}}),
+        )
+        write(
+            root / "app" / "node_modules" / "nested" / "package.json",
+            json.dumps({"name": "nested", "scripts": {"test": "mocha"}}),
+        )
+
+        payload = self.run_explorer("--repo", str(root))
+
+        commands = payload["repos"][0]["tests"]["commands"]
+        self.assertEqual([item["command"] for item in commands], ["npm test"])
+        self.assertEqual(commands[0]["evidence"], ["app/package.json"])
+        self.assertFalse(
+            any(
+                "node_modules" in evidence
+                for item in commands
+                for evidence in item["evidence"]
+            )
+        )
+
+    def test_nested_package_script_priority_falls_back(self):
+        cases = {
+            "test-wins": (
+                {"test": "vitest run", "typecheck": "tsc --noEmit"},
+                ["npm test"],
+            ),
+            "typecheck": (
+                {"typecheck": "tsc --noEmit", "build": "next build"},
+                ["npm run typecheck"],
+            ),
+            "lint": (
+                {"lint": "eslint .", "build": "next build"},
+                ["npm run lint"],
+            ),
+            "build": (
+                {"build": "next build"},
+                ["npm run build"],
+            ),
+        }
+        for name, (scripts, expected) in cases.items():
+            with self.subTest(name=name):
+                root = self.base / f"priority-{name}-repo"
+                write(
+                    root / "app" / "package.json",
+                    json.dumps({"name": name, "scripts": scripts}),
+                )
+
+                payload = self.run_explorer("--repo", str(root))
+
+                commands = payload["repos"][0]["tests"]["commands"]
+                self.assertEqual(
+                    [item["command"] for item in commands], expected
+                )
+                self.assertEqual(
+                    commands[0]["evidence"], ["app/package.json"]
+                )
+
+    def test_nested_package_commands_merge_dedupe_and_sort(self):
+        root = self.base / "nested-dedupe-repo"
+        write(
+            root / "package.json",
+            json.dumps({"name": "root", "scripts": {"build": "next build"}}),
+        )
+        write(
+            root / "app" / "package.json",
+            json.dumps({"name": "app", "scripts": {"test": "vitest run"}}),
+        )
+        write(
+            root / "web" / "package.json",
+            json.dumps({"name": "web", "scripts": {"test": "jest"}}),
+        )
+
+        payload = self.run_explorer("--repo", str(root))
+
+        commands = payload["repos"][0]["tests"]["commands"]
+        self.assertEqual(
+            [item["command"] for item in commands],
+            ["npm run build", "npm test"],
+        )
+        merged = {item["command"]: item for item in commands}
+        self.assertEqual(
+            merged["npm test"]["evidence"],
+            ["app/package.json", "web/package.json"],
+        )
+        self.assertEqual(
+            merged["npm run build"]["evidence"], ["package.json"]
+        )
+        self.assertEqual(payload["summary"]["test_commands"], 2)
+
     def test_ignored_directories_gitignore_and_truncation(self):
         root = self.base / "git-repo"
         root.mkdir()

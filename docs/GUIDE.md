@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.13.0。
+> 文中文件路径默认相对仓库根目录。当前版本 0.13.1。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.13.0`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.13.1`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -54,7 +54,7 @@
 python -m sdd init --target "D:\repos\order-api"
 ```
 
-安装 console script 后，也可以在业务仓库直接执行 `sdd init`。`--project`、`--test-command`、`--ci` 都是可选项；未传 `--test-command` 时，`sdd init` 会通过 explorer 的库调用探测测试命令，探测到就写入 `sdd/config.json`，探测不到才 warning。`sdd init` 会做这些事：
+安装 console script 后，也可以在业务仓库直接执行 `sdd init`。`--project`、`--test-command`、`--ci` 都是可选项；未传 `--test-command` 时，`sdd init` 会通过 explorer 的库调用探测测试命令，探测到就写入 `sdd/config.json`，探测不到才 warning。探测覆盖任意深度的 `package.json`（如 `app/`、`web/`、`frontend/`），跳过 `node_modules`、`dist`、`build`、`.venv` 等 exclude 目录；每个 `package.json` 的脚本按 test → typecheck → lint → build 的优先级选验证命令。`sdd init` 会做这些事：
 
 测试命令探测发生在两个时点：`sdd init` 未传 `--test-command` 时探测一次；`sdd verify` 发现 `config.test_commands` 为空时，会用同一个 explorer 库函数再探测一次。`verify` 命中后把命令写回 `sdd/config.json` 并继续验证；两次都探测不到时，`verify` 非零退出，列出 `test_globs` 扫描范围和 `sdd init --test-command "<cmd>"` 示例。手动覆盖随时可用 `sdd init --test-command "..."`，或直接编辑 `sdd/config.json` 的 `test_commands`；G5 仍要求非空命令，不会因为探测失败而放宽。
 
@@ -406,6 +406,7 @@ python -m sdd init --target /path/to/repo
 | `--project` | 目录名不是想要的项目 ID |
 | `--test-command` | 探测不到，或要覆盖探测结果；可重复 |
 | `--ci` | 需要生成 `none` / `github` / `gitlab` / `both` 模板 |
+| `--commit-msg-mode` | 既有仓库沿用 conventional commits 时设为 `loose`；默认 `strict` |
 | `--target` | 从 sdd-kit 源码目录初始化另一个仓库 |
 | `--force` | 刷新核心，保留 `config.json`、`context/`、`docs/specs/` 和已有 hooks |
 | `--dry-run` | 只输出计划动作，不写文件 |
@@ -415,19 +416,30 @@ python -m sdd init --target /path/to/repo
 
 平台团队批量接入、试点选择与回滚见 [ADOPTION.md](../ADOPTION.md)。兼容入口 `python bootstrap.py --target <repo>` 调用同一实现并打印弃用提示。
 
-### 5.2 发版流程
+### 5.2 提交信息模式
+
+`sdd init` 会把 `commit_msg_mode` 写进 `sdd/config.json`，可选值：
+
+- `strict`（默认，保持旧行为）：首行必须是 `%<工作项ID> <type>(<scope>): <描述>`；必须且只能有一个 `Spec-Id` trailer；`feat` / `fix` / `perf` / `hotfix` 代码提交还必须带一个 `Task-Id`。
+- `loose`：首行允许 `feat(nav): 修复导航` 这类 conventional commits，`%<工作项ID>` 前缀和 scope 都可省略；`Spec-Id`、`Task-Id` 可省略，但一旦出现仍会校验格式、Spec 目录、工作项一致性和 `tasks.md` 中的 Task。
+
+切换模式用幂等的 `sdd init --commit-msg-mode loose`；不传时已有仓库保留原值，缺失视为 `strict`，不会擅自改变行为。`loose` 只放宽本地 `commit-msg` 钩子；CI 的 `--check-git` 仍要求未合并 Spec 的提交带 `Spec-Id`。
+
+不要用 `git commit --no-verify` 绕过被拒绝的提交。它会同时跳过 SDD 的 pre-commit 和 commit-msg 检查，把格式错误、跨范围改动和缺失 trailer 留到 CI 或合并后才发现，审计链和需求溯源也会断。
+
+### 5.3 发版流程
 
 `install.ps1` 的版本回退依赖已发布的 tag 和资产，发版按以下步骤：
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.13.0`、`git push origin v0.13.0`。
+2. 提交后打 tag 并推送：`git tag v0.13.1`、`git push origin v0.13.1`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.13.0 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.13.1 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
-### 5.3 接入后检查
+### 5.4 接入后检查
 
 ```powershell
 python -m sdd doctor
@@ -446,7 +458,7 @@ python -m sdd check --all --stage ci --check-git
 
 如果当前仓库还没有 Spec，`check --all` 会跳过，不会一接入就红。
 
-### 5.4 项目事实写在哪里
+### 5.5 项目事实写在哪里
 
 | 内容 | 位置 |
 |---|---|
@@ -468,7 +480,7 @@ python -m sdd check --all --stage ci --check-git
 
 不要编造项目事实。Agent 无法从仓库确认时，应先检查代码和配置；仍无法确认，再问一个具体问题。
 
-### 5.5 工作流预设
+### 5.6 工作流预设
 
 工作流预设仍是仓库内的声明式 JSON，不允许任意 DAG、条件脚本或运行时插件。
 每个 Spec 在创建时把预设快照写入 `docs/specs/<Spec>/workflow.json`，之后修改
@@ -1286,6 +1298,7 @@ git config core.hooksPath .githooks
 ```
 
 Windows 下 Hook 由 Git Bash 执行。不要用 `--no-verify` 绕过。
+如果仓库既有提交约定是 `feat(nav): ...`，先运行 `sdd init --commit-msg-mode loose` 并按需补 `Spec-Id`；`--no-verify` 会让所有 SDD 本地检查失效。
 
 ### 14.5 已有 `.gitlab-ci.yml`
 

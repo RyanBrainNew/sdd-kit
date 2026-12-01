@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.13.0-5ee7a8)
+![version](https://img.shields.io/badge/version-0.13.1-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -46,7 +46,7 @@ irm https://raw.githubusercontent.com/RyanBrainNew/sdd-kit/main/install.ps1 | ie
 cd <你的仓库>
 sdd init
 ```
-`sdd init` 会自动探测测试命令；探测到就写进 `sdd/config.json`，可用 `--test-command` 覆盖。
+`sdd init` 会自动探测测试命令（含 `app/` 等任意深度 `package.json`，按 test → typecheck → lint → build 兜底）；探测到就写进 `sdd/config.json`，可用 `--test-command` 覆盖。
 
 ### ② 对 Agent 说一句话
 > 用 sdd 开始做订单导出功能
@@ -97,6 +97,7 @@ sdd init
 | `--project` | 目录名不是想要的项目 ID | `sdd init --project order-api` |
 | `--test-command` | 探测不到，或要覆盖探测结果 | `sdd init --test-command "python -m pytest -q"` |
 | `--ci` | 需要生成 GitHub / GitLab CI 模板 | `sdd init --ci gitlab` |
+| `--commit-msg-mode` | 既有仓库使用 `feat(nav): ...` 约定 | `sdd init --commit-msg-mode loose` |
 | `--target` | 从 sdd-kit 源码目录初始化另一个仓库；macOS / Linux 未安装 console script 时 | `python -m sdd init --target <repo>` |
 | `--force` | 升级或修复已接入仓库的核心 | `sdd init --force` |
 | `--dry-run` | 先看计划，不写文件 | `sdd init --dry-run` |
@@ -210,9 +211,9 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 
 升级后运行 `python -m sdd manifest --write`、`verify-core`、`verify-agent` 和 `check --all --stage ci --check-git`。推广与回滚见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.13.0
+## 当前版本 0.13.1
 
-0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面，第一条就是先 `resume`、必要时 `start-work`、Spec 确认前不改业务代码的硬规则。0.11.3 让 `sdd verify` 在 `test_commands` 为空时复用 init 的 explorer 探测并写回配置。
+0.13.1 让 explorer 探测任意嵌套 `package.json`（按 test → typecheck → lint → build 兜底），并为 `commit-msg` 增加 `strict` / `loose` 模式。0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面。0.11.3 让 `sdd verify` 在 `test_commands` 为空时复用 init 的 explorer 探测并写回配置。
 
 | 状态 | 内容 |
 |---|---|
@@ -311,9 +312,8 @@ python -m sdd manifest --write
 Copyright 2026 RyanBrainNew
 
 ---
-
 <div align="center">
 
-**SDD Kit 0.13.0** · 把 SDD 装进仓库
+**SDD Kit 0.13.1** · 把 SDD 装进仓库
 
 </div>

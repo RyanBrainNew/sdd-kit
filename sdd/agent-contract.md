@@ -150,7 +150,9 @@ schema 2 profile 只声明阶段、产物、Gate、检查项、人工检查点�
 - 不伪造测试结果。
 - 不把人工豁免当作 Agent 可用开关；`waive` 不暴露给 MCP，且安全红线不可豁免。
 - 一次只做一个实现任务。
-- 每个代码 Commit 只关联一个 Task，并带 `Spec-Id` / `Task-Id` trailer。
+- 每个代码 Commit 只关联一个 Task，并带 `Spec-Id` / `Task-Id` trailer；仓库
+  `commit_msg_mode=loose` 时首行允许 conventional commits，两个 trailer 可省但
+  存在仍校验。不要用 `--no-verify` 绕过钩子。
 - CI 必须通过 `python -m sdd check --all --stage ci --check-git`。
 - 核心和模板由平台团队维护；业务仓库不要修改 `sdd/core.py`、`sdd/templates/`、`sdd/prompts/`。
 - `sdd/manifest.json` 与 `sdd/VERSION` 必须提交；CI 用 manifest 校验核心没有被误改。

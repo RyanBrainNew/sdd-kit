@@ -20,7 +20,7 @@
 
 | 时机 | 人做什么 | 命令 |
 |---|---|---|
-| 仓库接入（平台团队，一次） | 执行 `sdd init`、补项目事实、配 CODEOWNERS | `sdd init`（可选 `--project` / `--test-command` / `--ci` / `--no-skill`；源码目录用 `python -m sdd init --target ...`） |
+| 仓库接入（平台团队，一次） | 执行 `sdd init`、补项目事实、配 CODEOWNERS | `sdd init`（可选 `--project` / `--test-command` / `--commit-msg-mode` / `--ci` / `--no-skill`；源码目录用 `python -m sdd init --target ...`） |
 | 每个需求 | 审 `spec.md` 并确认 | `python -m sdd approve --spec <spec> --human --evidence "需求已确认"` |
 | 审批后范围变化 | 审 change-set 并重新确认 Spec | `python -m sdd reapprove --spec <spec> --human --reason "..." --evidence "需求重新确认"` |
 | 每个需求 | 确认交付 | `python -m sdd merge --spec <spec> --human --evidence "交付已确认"` |
@@ -30,7 +30,10 @@
 `approve`、`reapprove`、`merge`、`unblock` 都强制 `--human`；Agent 不得代替。
 旧入口 `python bootstrap.py ...` 仍可用，但会打印弃用提示并调用同一实现。
 
-`sdd init` 未传 `--test-command` 时会通过 explorer 的库调用探测测试命令：探测到就写入 `sdd/config.json` 并提示可用 `--test-command` 覆盖；探测不到才 warning。
+`sdd init` 未传 `--test-command` 时会通过 explorer 的库调用探测测试命令：识别任意深度的 `package.json`（跳过 `node_modules` 等 exclude 目录），按 test → typecheck → lint → build 的优先级取命令；探测到就写入 `sdd/config.json` 并提示可用 `--test-command` 覆盖，探测不到才 warning。
+
+`sdd/config.json` 的 `commit_msg_mode` 默认 `strict`；既有仓库可执行 `sdd init --commit-msg-mode loose` 适配 `feat(nav): ...` 这类 conventional commits，`Spec-Id` / `Task-Id` 可省但存在仍校验。
+
 检测到 `.claude/`、`.agents/`、`.codex/` 或 `.cursor/` 时，`sdd init` 还会生成
 对应格式的 skill 与显式入口（如 `/sdd`）；`--no-skill` 可跳过。
 重复执行只更新未被用户改动的托管块；用户改过的 skill 会保留。
@@ -283,6 +286,7 @@ Agent 在写 Spec/Design 前先读：
 | 还有 TODO/占位符 | 补完工件，不要删检查 |
 | 有 `[NEEDS CLARIFICATION]` | 停下问一个具体问题 |
 | Hook 不生效 | `git config core.hooksPath .githooks` |
+| commit-msg 拒绝既有格式 | 确认是否应加 trailer；既有约定可执行 `sdd init --commit-msg-mode loose`，不要用 `--no-verify` |
 | 测试命令为空 | 重新执行 `sdd init`（不传 `--test-command`）让 explorer 探测，或手动配置 `sdd/config.json` 的 `test_commands` |
 | Agent 想改 `state.json` | 拒绝；改用 `submit` / `submit-task` / `block` |
 | Agent 想 approve/reapprove/merge | 拒绝；这是人类动作 |

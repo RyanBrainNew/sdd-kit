@@ -1122,6 +1122,19 @@ class StatusTest(unittest.TestCase):
         )
         self.assertIn("check --all --stage ci --check-git", workflow)
 
+    def test_init_commit_msg_mode_flag_is_idempotent(self):
+        self.run_sdd("init", "--commit-msg-mode", "loose")
+        config = json.loads(
+            (self.root / "sdd" / "config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(config["commit_msg_mode"], "loose")
+
+        self.run_sdd("init", "--commit-msg-mode", "loose")
+        config = json.loads(
+            (self.root / "sdd" / "config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(config["commit_msg_mode"], "loose")
+
     def test_check_all_reports_each_spec(self):
         self.new_spec()
         self.run_sdd(
@@ -3248,6 +3261,73 @@ class GitTrailerTests(unittest.TestCase):
 
             self.assertTrue(engine.check_git(root, SPEC_ID, "DRAFT"))
             self.assertEqual(engine.check_git(root, SPEC_ID, "MERGED"), [])
+
+
+class CommitMessageModeTests(SddFlowBase):
+    def set_mode(self, mode):
+        path = self.root / "sdd" / "config.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        config["commit_msg_mode"] = mode
+        path.write_text(
+            json.dumps(config, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    def check_message(self, text, expect):
+        message = self.root / "message.txt"
+        message.write_text(text, encoding="utf-8")
+        return self.run_sdd(
+            "hook",
+            "commit-msg",
+            "--message-file",
+            str(message),
+            expect=expect,
+        )
+
+    def test_strict_mode_regression_rejects_conventional_header(self):
+        self.set_mode("strict")
+
+        rejected = self.check_message("feat(nav): 修复导航\n", 1)
+
+        self.assertIn("首行必须匹配", rejected.stderr)
+        self.new_spec()
+        self.approve_valid_spec()
+        self.check_message(
+            "%srdcloud-553377 feat(order): 实现订单取消\n\n"
+            "Spec-Id: SPEC-ORDER-001\nTask-Id: T-001\n",
+            0,
+        )
+
+    def test_loose_mode_accepts_conventional_commit_without_trailers(self):
+        self.set_mode("loose")
+
+        self.check_message("feat(nav): 修复导航\n", 0)
+        self.check_message("fix: 修正空状态\n", 0)
+        self.check_message("%srdcloud-553377 chore(nav): 更新依赖\n", 0)
+
+    def test_loose_mode_still_validates_present_trailers(self):
+        self.set_mode("loose")
+        self.new_spec()
+        self.approve_valid_spec()
+
+        missing_spec = self.check_message(
+            "feat(nav): 修复导航\n\nSpec-Id: SPEC-ORDER-999\n",
+            1,
+        )
+        self.assertIn("spec.md 不存在", missing_spec.stderr)
+
+        missing_task = self.check_message(
+            "feat(nav): 修复导航\n\n"
+            "Spec-Id: SPEC-ORDER-001\nTask-Id: T-999\n",
+            1,
+        )
+        self.assertIn("tasks.md 中不存在", missing_task.stderr)
+
+        self.check_message(
+            "feat(nav): 修复导航\n\n"
+            "Spec-Id: SPEC-ORDER-001\nTask-Id: T-001\n",
+            0,
+        )
 
 
 if __name__ == "__main__":
