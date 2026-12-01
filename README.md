@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.11.2-5ee7a8)
+![version](https://img.shields.io/badge/version-0.11.3-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -193,9 +193,9 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 
 升级后运行 `python -m sdd manifest --write`、`verify-core`、`verify-agent` 和 `check --all --stage ci --check-git`。推广与回滚见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.11.2
+## 当前版本 0.11.3
 
-0.11.2 按受众重写 README，并让 `sdd init` 在未传 `--test-command` 时通过 explorer 库调用探测测试命令：探测到写入 `sdd/config.json` 并提示可用 `--test-command` 覆盖，探测不到才 warning。0.11.1 补充 `retro YYYY-MM-DD` source 校验；0.11.0 新增知识沉淀层 `sdd recall harvest|check|list`。
+0.11.3 让 `sdd verify` 在 `test_commands` 为空时复用 init 的 explorer 探测并写回配置，探测不到则非零退出并给出 `--test-command` 示例。0.11.2 按受众重写 README，并让 `sdd init` 在未传 `--test-command` 时通过 explorer 库调用探测测试命令。0.11.1 补充 `retro YYYY-MM-DD` source 校验；0.11.0 新增知识沉淀层 `sdd recall harvest|check|list`。
 
 | 状态 | 内容 |
 |---|---|
@@ -297,6 +297,6 @@ Copyright 2026 RyanBrainNew
 
 <div align="center">
 
-**SDD Kit 0.11.2** · 把 SDD 装进仓库
+**SDD Kit 0.11.3** · 把 SDD 装进仓库
 
 </div>

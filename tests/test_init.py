@@ -162,6 +162,27 @@ class InitCliTest(unittest.TestCase):
         )
         self.assertEqual(config["test_commands"], [])
 
+    def test_init_warning_lists_scan_scope_and_options(self):
+        target = self.base / "warning-details"
+        target.mkdir()
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        warning = next(
+            item
+            for item in payload["warnings"]
+            if "未探测到测试命令" in item
+        )
+        self.assertIn("当前目录没有可识别的测试文件", warning)
+        self.assertIn("config.test_globs", warning)
+        self.assertIn("tests/**/*", warning)
+        self.assertIn("补充测试", warning)
+        self.assertIn(
+            'sdd init --test-command "python -m unittest discover -s tests -v"',
+            warning,
+        )
+
     def test_second_run_is_repair_and_keeps_files_unchanged(self):
         target = self.base / "demo"
         target.mkdir()

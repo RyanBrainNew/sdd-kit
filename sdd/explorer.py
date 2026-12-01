@@ -2799,6 +2799,29 @@ def run_explorer(
     }
 
 
+def detect_test_commands(root: Path) -> list[str]:
+    """Return discovered test commands through the explorer library API.
+
+    This is the single detection implementation shared by ``sdd init`` and
+    ``sdd verify``. It never executes commands and never spawns a subprocess.
+    """
+    try:
+        payload = run_explorer(root=Path(root))
+    except Exception:
+        return []
+    repos = payload.get("repos") or []
+    if not repos:
+        return []
+    commands = repos[0].get("commands", {}).get("test", [])
+    return sorted(
+        {
+            str(item["command"]).strip()
+            for item in commands
+            if isinstance(item, dict) and str(item.get("command", "")).strip()
+        }
+    )
+
+
 def _escape_markdown(value: Any) -> str:
     return str(value if value is not None else "").replace("|", "\\|")
 

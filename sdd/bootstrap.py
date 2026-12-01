@@ -18,6 +18,7 @@ from typing import Any, Iterator
 
 from .agents import merge_managed_block, sync_agents, verify_agents
 from .core import manifest_payload, verify_core, write_manifest
+from .explorer import detect_test_commands
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -256,8 +257,14 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
             )
     config = desired_config if apply or desired_config else existing_config
     if not config.get("test_commands"):
+        globs = config.get("test_globs") or []
+        scope = ", ".join(str(item) for item in globs) or "(config.test_globs 未配置)"
         payload["warnings"].append(
-            "未探测到测试命令；请用 --test-command 指定，否则 sdd verify 无法运行"
+            "未探测到测试命令：当前目录没有可识别的测试文件。"
+            f"扫描范围（config.test_globs）：{scope}。"
+            "可以先补充测试再重试，或运行 "
+            'sdd init --test-command "python -m unittest discover -s tests -v" '
+            "手动指定测试命令。"
         )
     elif not args.test_command and not detected_commands:
         payload["warnings"].append(
@@ -510,24 +517,8 @@ def _desired_config(
 
 
 def _detect_test_commands(target: Path) -> list[str]:
-    """Read test commands through explorer's library API, without a subprocess."""
-    try:
-        from .explorer import run_explorer
-
-        payload = run_explorer(root=target)
-    except Exception:
-        return []
-    repos = payload.get("repos") or []
-    if not repos:
-        return []
-    commands = repos[0].get("commands", {}).get("test", [])
-    return sorted(
-        {
-            str(item["command"]).strip()
-            for item in commands
-            if isinstance(item, dict) and str(item.get("command", "")).strip()
-        }
-    )
+    """Compatibility wrapper around explorer.detect_test_commands."""
+    return detect_test_commands(target)
 
 
 def _sync_managed_block(
