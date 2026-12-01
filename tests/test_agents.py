@@ -47,6 +47,11 @@ class AgentsBlockTest(unittest.TestCase):
             result = sync_agents(target)
             self.assertTrue(result["changed"])
             text = (target / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertTrue(text.startswith(BEGIN_MARKER))
+            self.assertIn(
+                f"{END_MARKER}\n\n# Project rules\n\nUse pnpm",
+                text,
+            )
             self.assertIn("# Project rules", text)
             self.assertIn("Use pnpm", text)
             self.assertIn("## Tail", text)
@@ -54,6 +59,35 @@ class AgentsBlockTest(unittest.TestCase):
             self.assertNotIn("old block", text)
             self.assertEqual(text.count(BEGIN_MARKER), 1)
             self.assertEqual(verify_agents(target), [])
+
+    def test_moves_existing_block_from_tail_to_top(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = self.make_target(temp)
+            existing = (
+                "# Project rules\n\n"
+                "Keep this line.\n\n"
+                f"{BEGIN_MARKER}\nold block\n{END_MARKER}\n"
+            )
+            (target / "AGENTS.md").write_text(existing, encoding="utf-8")
+            sync_agents(target)
+            text = (target / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertTrue(text.startswith(BEGIN_MARKER))
+            self.assertTrue(
+                text.endswith("# Project rules\n\nKeep this line.\n")
+            )
+            self.assertEqual(text.count(BEGIN_MARKER), 1)
+
+    def test_managed_block_starts_with_executable_rule(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = self.make_target(temp)
+            sync_agents(target)
+            lines = (target / "AGENTS.md").read_text(
+                encoding="utf-8"
+            ).splitlines()
+            self.assertEqual(lines[0], BEGIN_MARKER)
+            self.assertIn("python -m sdd resume --json", lines[1])
+            self.assertIn("python -m sdd start-work", lines[1])
+            self.assertIn("不要修改业务代码", lines[1])
 
     def test_sync_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp:

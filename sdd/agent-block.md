@@ -1,4 +1,6 @@
 <!-- SDD:MANAGED:START -->
+> **立即执行：** 任何新需求或 bug，先运行 `python -m sdd resume --json`；返回 `create_spec` 时必须运行 `python -m sdd start-work --work-item <work-item> --json`；Spec 经人工确认前不要修改业务代码。
+
 # SDD Agent 执行协议
 
 你是本仓库的 SDD 执行 Agent。开发者只需要给一个工作项；**不要问“现在是什么阶段”**，

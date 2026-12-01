@@ -1,0 +1,335 @@
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from .agents import BEGIN_MARKER, END_MARKER
+
+
+def _git(root: Path, *args: str) -> tuple[bool, str]:
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as exc:
+        return False, str(exc)
+    output = (completed.stdout or completed.stderr).strip()
+    return completed.returncode == 0, output
+
+
+def _check(
+    check_id: str,
+    title: str,
+    status: str,
+    message: str,
+    fix: str,
+) -> dict[str, str]:
+    return {
+        "id": check_id,
+        "title": title,
+        "status": status,
+        "message": message,
+        "fix": fix,
+    }
+
+
+def _check_core_tracked(root: Path) -> dict[str, str]:
+    ok, output = _git(root, "ls-files", "--", "sdd")
+    if not ok:
+        return _check(
+            "core-tracked",
+            "核心已入版本",
+            "error",
+            f"无法读取 Git 跟踪文件：{output or 'git ls-files 失败'}",
+            "在 Git 仓库根目录执行 `git add sdd AGENTS.md && git commit`。",
+        )
+    if not output:
+        return _check(
+            "core-tracked",
+            "核心已入版本",
+            "error",
+            "sdd/ 没有任何文件被 Git 跟踪；其他 worktree 和 clone 不会包含 SDD 核心。",
+            "执行 `git add sdd && git commit`，并确认 sdd/VERSION 与 sdd/manifest.json 已提交。",
+        )
+    return _check(
+        "core-tracked",
+        "核心已入版本",
+        "ok",
+        f"Git 已跟踪 {len(output.splitlines())} 个 sdd/ 文件。",
+        "无需修复。",
+    )
+
+
+def _check_managed_block_tracked(root: Path) -> dict[str, str]:
+    ok, output = _git(root, "show", "HEAD:AGENTS.md")
+    if not ok:
+        return _check(
+            "managed-block-tracked",
+            "托管块已入版本",
+            "error",
+            "HEAD 中没有可读取的 AGENTS.md。",
+            "执行 `python -m sdd sync-agent`，再 `git add AGENTS.md && git commit`。",
+        )
+    if BEGIN_MARKER not in output or END_MARKER not in output:
+        return _check(
+            "managed-block-tracked",
+            "托管块已入版本",
+            "error",
+            "HEAD 的 AGENTS.md 不含 SDD:MANAGED 托管块。",
+            "执行 `python -m sdd sync-agent`，提交 AGENTS.md 后重新运行 doctor。",
+        )
+    return _check(
+        "managed-block-tracked",
+        "托管块已入版本",
+        "ok",
+        "HEAD 的 AGENTS.md 含 SDD:MANAGED 托管块。",
+        "无需修复。",
+    )
+
+
+def _check_hooks(root: Path) -> dict[str, str]:
+    ok, value = _git(root, "config", "--get", "core.hooksPath")
+    if not ok or not value:
+        return _check(
+            "hooks",
+            "hooks 生效",
+            "error",
+            "core.hooksPath 未设置，Git 不会执行仓库内 hooks。",
+            "执行 `git config core.hooksPath .githooks`，再运行 `python -m sdd init` 补齐 hook 文件。",
+        )
+    hooks_dir = Path(value).expanduser()
+    if not hooks_dir.is_absolute():
+        hooks_dir = root / hooks_dir
+    missing = [
+        name for name in ("pre-commit", "commit-msg")
+        if not (hooks_dir / name).is_file()
+    ]
+    if missing:
+        return _check(
+            "hooks",
+            "hooks 生效",
+            "error",
+            f"core.hooksPath={value}，但缺少 {', '.join(missing)}。",
+            "运行 `python -m sdd init`；若仍缺失，检查 core.hooksPath 是否指向正确的 hooks 目录。",
+        )
+    return _check(
+        "hooks",
+        "hooks 生效",
+        "ok",
+        f"core.hooksPath={value}，pre-commit 与 commit-msg 均存在。",
+        "无需修复。",
+    )
+
+
+def _load_config(root: Path) -> tuple[dict[str, Any] | None, str | None]:
+    path = root / "sdd" / "config.json"
+    if not path.is_file():
+        return None, "sdd/config.json 不存在。"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return None, f"无法读取 sdd/config.json：{exc}"
+    if not isinstance(payload, dict):
+        return None, "sdd/config.json 必须是 JSON 对象。"
+    return payload, None
+
+
+def _check_test_commands(
+    config: dict[str, Any] | None, config_error: str | None
+) -> dict[str, str]:
+    if config_error:
+        return _check(
+            "test-commands",
+            "测试命令",
+            "error",
+            config_error,
+            "运行 `python -m sdd init --test-command \"<test command>\"` 重建配置。",
+        )
+    commands = (config or {}).get("test_commands")
+    if not isinstance(commands, list) or not commands:
+        return _check(
+            "test-commands",
+            "测试命令",
+            "error",
+            "config.test_commands 为空，G5 验证无法执行。",
+            "运行 `python -m sdd init --test-command \"python -m unittest discover -s tests -v\"` 或补充测试后重新探测。",
+        )
+    return _check(
+        "test-commands",
+        "测试命令",
+        "ok",
+        "config.test_commands 已配置：" + " | ".join(str(item) for item in commands),
+        "无需修复。",
+    )
+
+
+def _check_project(
+    root: Path, config: dict[str, Any] | None, config_error: str | None
+) -> dict[str, str]:
+    if config_error:
+        return _check(
+            "project",
+            "项目名",
+            "warning",
+            "无法读取 project，doctor 无法判断是否为目录名兜底。",
+            "修复 sdd/config.json 后运行 `python -m sdd init --project <id>`。",
+        )
+    project = str((config or {}).get("project") or "").strip()
+    if not project:
+        return _check(
+            "project",
+            "项目名",
+            "warning",
+            "project 为空；运行时会回退到目录名。",
+            "运行 `python -m sdd init --project <id>` 设置稳定项目 ID。",
+        )
+    normalized = re.sub(r"[\s_-]+", "", project).lower()
+    suspicious = (
+        project == root.name
+        or normalized in {
+            "test",
+            "tests",
+            "tmp",
+            "temp",
+            "workspace",
+            "workspaces",
+            "untitled",
+            "newfolder",
+            "测试工作区",
+            "临时工作区",
+            "未命名",
+        }
+        or "测试工作区" in project
+    )
+    if suspicious:
+        reason = (
+            "与目录名相同，可能是 init 的目录名兜底"
+            if project == root.name
+            else "看起来是临时或兜底值"
+        )
+        return _check(
+            "project",
+            "项目名",
+            "warning",
+            f"project={project} {reason}。",
+            "确认项目 ID 是否准确；若否则运行 `python -m sdd init --project <id>`。",
+        )
+    return _check(
+        "project",
+        "项目名",
+        "ok",
+        f"project={project}。",
+        "无需修复。",
+    )
+
+
+def _check_version(root: Path) -> dict[str, str]:
+    version_path = root / "sdd" / "VERSION"
+    manifest_path = root / "sdd" / "manifest.json"
+    if not version_path.is_file():
+        return _check(
+            "version",
+            "版本一致",
+            "error",
+            "sdd/VERSION 不存在。",
+            "重新执行 `python -m sdd init --force`，再运行 `python -m sdd manifest --write`。",
+        )
+    if not manifest_path.is_file():
+        return _check(
+            "version",
+            "版本一致",
+            "error",
+            "sdd/manifest.json 不存在。",
+            "运行 `python -m sdd manifest --write` 并提交生成的文件。",
+        )
+    version = version_path.read_text(encoding="utf-8").strip()
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return _check(
+            "version",
+            "版本一致",
+            "error",
+            f"无法读取 sdd/manifest.json：{exc}",
+            "运行 `python -m sdd manifest --write` 重新生成 manifest。",
+        )
+    recorded = str(manifest.get("version") or "")
+    if recorded != version:
+        return _check(
+            "version",
+            "版本一致",
+            "error",
+            f"sdd/VERSION={version or '-'}，manifest.version={recorded or '-'}。",
+            "确认两份版本号后运行 `python -m sdd manifest --write`。",
+        )
+    return _check(
+        "version",
+        "版本一致",
+        "ok",
+        f"sdd/VERSION 与 manifest 均为 {version}。",
+        "无需修复。",
+    )
+
+
+def _check_entry(root: Path) -> dict[str, str]:
+    local_module = (root / "sdd" / "__main__.py").is_file()
+    global_command = shutil.which("sdd")
+    if local_module:
+        message = "使用 `python -m sdd`（仓库内模块）"
+        if global_command:
+            message += f"；也检测到全局 `sdd`：{global_command}"
+        return _check(
+            "entry",
+            "入口可用",
+            "ok",
+            message + "。",
+            "无需修复。",
+        )
+    if global_command:
+        return _check(
+            "entry",
+            "入口可用",
+            "ok",
+            f"使用全局 `sdd`：{global_command}。",
+            "无需修复。",
+        )
+    return _check(
+        "entry",
+        "入口可用",
+        "error",
+        "当前仓库没有 sdd/__main__.py，PATH 中也找不到 sdd。",
+        "运行 `python -m sdd init --force`，或确认 sdd 已安装并位于 PATH。",
+    )
+
+
+def run_doctor(root: str | Path) -> dict[str, Any]:
+    base = Path(root).expanduser().resolve()
+    config, config_error = _load_config(base)
+    checks = [
+        _check_core_tracked(base),
+        _check_managed_block_tracked(base),
+        _check_hooks(base),
+        _check_test_commands(config, config_error),
+        _check_project(base, config, config_error),
+        _check_version(base),
+        _check_entry(base),
+    ]
+    errors = sum(1 for item in checks if item["status"] == "error")
+    warnings = sum(1 for item in checks if item["status"] == "warning")
+    return {
+        "ok": errors == 0,
+        "kind": "doctor",
+        "root": str(base),
+        "checks": checks,
+        "errors": errors,
+        "warnings": warnings,
+        "summary": f"{len(checks)} checks, {errors} error(s), {warnings} warning(s)",
+    }

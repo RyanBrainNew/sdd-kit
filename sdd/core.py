@@ -1506,6 +1506,7 @@ PROTECTED_FILES = (
     "sdd/cli.py",
     "sdd/core.py",
     "sdd/dashboard.py",
+    "sdd/doctor.py",
     "sdd/explorer.py",
     "sdd/view.py",
     "sdd/agent-block.md",
