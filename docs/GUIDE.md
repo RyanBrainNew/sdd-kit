@@ -382,9 +382,12 @@ sdd init
 
 主路径只有 `sdd init`。它未传 `--test-command` 时会通过 explorer 的库调用探测测试命令：探测到就写入 `sdd/config.json`，并提示可用 `--test-command` 覆盖；探测不到才 warning。
 
-安装脚本优先下载最新 GitHub Release 的 `sdd-kit.zip`，没有 Release 时回退到
-`main` 源码包；默认安装到 `%LOCALAPPDATA%\sdd-kit`，并把 `bin\` 加入用户
-`PATH`。离线环境用 `-SourcePath <kit>`。
+安装脚本按以下顺序取源码：最新 GitHub Release 的 `sdd-kit.zip` →
+`archive/refs/tags/v<VERSION>.zip`（`<VERSION>` 来自脚本内嵌版本或本地
+`sdd/VERSION`）→ `archive/refs/heads/main.zip`。没有 Release 和对应 tag 时会
+明确提示 `installing from main (unreleased)`；显式 `-Ref <tag|branch>` 时只下载
+指定引用。默认安装到 `%LOCALAPPDATA%\sdd-kit`，并把 `bin\` 加入用户 `PATH`。
+离线环境用 `-SourcePath <kit>`。
 
 macOS / Linux 或不想安装 console script 时，在 sdd-kit 源码目录内执行：
 
@@ -410,7 +413,19 @@ python -m sdd init --target /path/to/repo
 
 平台团队批量接入、试点选择与回滚见 [ADOPTION.md](../ADOPTION.md)。兼容入口 `python bootstrap.py --target <repo>` 调用同一实现并打印弃用提示。
 
-### 5.2 接入后检查
+### 5.2 发版流程
+
+`install.ps1` 的版本回退依赖已发布的 tag 和资产，发版按以下步骤：
+
+1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
+   `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
+2. 提交后打 tag 并推送：`git tag v0.11.3`、`git push origin v0.11.3`。
+3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
+   `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
+4. 校验：`gh release view v0.11.3 --json assets` 应看到 `sdd-kit.zip` 和
+   `install.ps1`；安装脚本会优先使用该 release 资产。
+
+### 5.3 接入后检查
 
 ```powershell
 python -m sdd --version
@@ -421,7 +436,7 @@ python -m sdd check --all --stage ci --check-git
 
 如果当前仓库还没有 Spec，`check --all` 会跳过，不会一接入就红。
 
-### 5.3 项目事实写在哪里
+### 5.4 项目事实写在哪里
 
 | 内容 | 位置 |
 |---|---|
@@ -443,7 +458,7 @@ python -m sdd check --all --stage ci --check-git
 
 不要编造项目事实。Agent 无法从仓库确认时，应先检查代码和配置；仍无法确认，再问一个具体问题。
 
-### 5.4 工作流预设
+### 5.5 工作流预设
 
 工作流预设仍是仓库内的声明式 JSON，不允许任意 DAG、条件脚本或运行时插件。
 每个 Spec 在创建时把预设快照写入 `docs/specs/<Spec>/workflow.json`，之后修改

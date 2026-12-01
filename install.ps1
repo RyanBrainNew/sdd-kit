@@ -12,6 +12,8 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+$script:EmbeddedVersion = "0.11.2"
+
 function Write-Step {
     param([string]$Message)
     Write-Host "[sdd] $Message"
@@ -20,6 +22,57 @@ function Write-Step {
 function Stop-Install {
     param([string]$Message)
     throw "[sdd] $Message"
+}
+
+function Get-KitVersion {
+    param([string]$ScriptRoot)
+    if ($ScriptRoot) {
+        $versionFile = Join-Path $ScriptRoot "sdd/VERSION"
+        if (Test-Path -LiteralPath $versionFile) {
+            return (Get-Content -LiteralPath $versionFile -Raw).Trim()
+        }
+    }
+    return $script:EmbeddedVersion
+}
+
+function Test-NotFoundResponse {
+    param([object]$ErrorRecord)
+    if (-not $ErrorRecord -or -not $ErrorRecord.Exception) {
+        return $false
+    }
+    $response = $ErrorRecord.Exception.Response
+    if ($response) {
+        $status = 0
+        try {
+            $status = [int]$response.StatusCode
+        } catch {
+            $status = 0
+        }
+        if ($status -eq 404) {
+            return $true
+        }
+    }
+    return ($ErrorRecord.Exception.Message -match "\(404\)")
+}
+
+function Save-KitArchive {
+    param(
+        [string]$Url,
+        [string]$Destination,
+        [switch]$Quiet
+    )
+    if (-not $Quiet) {
+        Write-Step "Downloading $Url"
+    }
+    try {
+        Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+        return $true
+    } catch {
+        if (Test-NotFoundResponse $_) {
+            return $false
+        }
+        Stop-Install "Download failed: $($_.Exception.Message)"
+    }
 }
 
 function Get-PythonCommand {
@@ -73,27 +126,43 @@ try {
         Write-Step "Using local source $sourceRoot"
     } else {
         $zip = Join-Path $temp "sdd-kit.zip"
-        $urls = @()
+        $downloaded = $false
         if ($Ref -eq "latest") {
-            $urls += "https://github.com/$Repo/releases/latest/download/sdd-kit.zip"
-            $urls += "https://github.com/$Repo/archive/refs/heads/main.zip"
+            $kitVersion = Get-KitVersion $PSScriptRoot
+            $releaseUrl = (
+                "https://github.com/$Repo/releases/latest/download/sdd-kit.zip"
+            )
+            $downloaded = Save-KitArchive -Url $releaseUrl -Destination $zip -Quiet
+            if ($downloaded) {
+                Write-Step "Downloaded release asset $releaseUrl"
+            } else {
+                Write-Step (
+                    "no release published yet; trying tag v$kitVersion, " +
+                    "then main (unreleased)"
+                )
+                $tagUrl = (
+                    "https://github.com/$Repo/archive/refs/tags/v$kitVersion.zip"
+                )
+                $downloaded = Save-KitArchive -Url $tagUrl -Destination $zip
+                if (-not $downloaded) {
+                    Write-Step (
+                        "tag v$kitVersion not found; installing from main " +
+                        "(unreleased)"
+                    )
+                    $mainUrl = (
+                        "https://github.com/$Repo/archive/refs/heads/main.zip"
+                    )
+                    $downloaded = Save-KitArchive -Url $mainUrl -Destination $zip
+                }
+            }
         } elseif ($Ref -match '^v?[0-9]') {
-            $urls += "https://github.com/$Repo/archive/refs/tags/$Ref.zip"
+            $url = "https://github.com/$Repo/archive/refs/tags/$Ref.zip"
+            $downloaded = Save-KitArchive -Url $url -Destination $zip
         } else {
-            $urls += "https://github.com/$Repo/archive/refs/heads/$Ref.zip"
+            $url = "https://github.com/$Repo/archive/refs/heads/$Ref.zip"
+            $downloaded = Save-KitArchive -Url $url -Destination $zip
         }
 
-        $downloaded = $false
-        foreach ($url in $urls) {
-            try {
-                Write-Step "Downloading $url"
-                Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
-                $downloaded = $true
-                break
-            } catch {
-                Write-Step "Download failed: $($_.Exception.Message)"
-            }
-        }
         if (-not $downloaded) {
             Stop-Install "Could not download sdd-kit from $Repo ($Ref)."
         }
