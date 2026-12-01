@@ -30,18 +30,24 @@ def extract_managed_block(text: str) -> str:
 
 
 def merge_managed_block(existing: str, block: str) -> str:
-    """Replace only the managed block; preserve every line outside it."""
+    """Put the managed block first and preserve all user content after it."""
     existing = _normalize(existing)
     block = _normalize(block)
     pattern = re.compile(
         re.escape(BEGIN_MARKER) + r".*?" + re.escape(END_MARKER),
         re.DOTALL,
     )
-    if pattern.search(existing):
-        return pattern.sub(block, existing, count=1).strip() + "\n"
-    if not existing:
+    match = pattern.search(existing)
+    if match:
+        before = existing[: match.start()].strip("\n")
+        after = existing[match.end() :].strip("\n")
+        remaining = "\n\n".join(part for part in (before, after) if part)
+        if not remaining:
+            return block + "\n"
+        return block + "\n\n" + remaining + "\n"
+    if not existing.strip():
         return block + "\n"
-    return existing.rstrip() + "\n\n" + block + "\n"
+    return block + "\n\n" + existing.strip("\n") + "\n"
 
 
 def sync_agents(root: str | Path) -> dict[str, object]:

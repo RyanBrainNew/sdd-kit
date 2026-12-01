@@ -17,6 +17,7 @@ from .core import (
     write_manifest,
 )
 from .dashboard import run_dashboard
+from .doctor import run_doctor
 from .explorer import render_markdown, run_explorer, write_report
 from .scripts import sdd as engine
 from .view import render_view
@@ -59,6 +60,17 @@ def _print_human(payload: dict[str, Any]) -> None:
                 print(f"[sdd] next: {next_action['command']}")
         for error in payload.get("errors", []):
             print(f"[sdd] {error}", file=sys.stderr)
+        return
+    if payload.get("kind") == "doctor":
+        for item in payload.get("checks", []):
+            status = item.get("status", "error")
+            print(
+                f"[sdd] {status.upper():7} {item.get('title')}: "
+                f"{item.get('message')}"
+            )
+            if status != "ok":
+                print(f"        fix: {item.get('fix')}")
+        print(f"[sdd] {payload.get('summary', '')}")
         return
     if payload.get("kind") == "recall_check":
         if payload.get("skipped"):
@@ -969,6 +981,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=lambda a, w: _verify_core_payload(w.root))
 
+    p = sub.add_parser("doctor", help="check whether SDD is fully installed")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(_doctor=True)
+
     p = sub.add_parser("workflow", help="validate declarative workflow profiles")
     workflow_sub = p.add_subparsers(dest="workflow_command", required=True)
     w = workflow_sub.add_parser("validate", help="validate a profile file")
@@ -1060,6 +1076,10 @@ def main(argv: list[str] | None = None) -> int:
         if getattr(args, "_explorer", False):
             payload = _run_explorer(args)
             return 0 if payload.get("ok", True) else 1
+        if getattr(args, "_doctor", False):
+            payload = run_doctor(Path(args.root) if args.root else Path.cwd())
+            _emit(args, payload)
+            return 0 if payload.get("ok") else 1
         workspace = _workspace(args)
         payload = args.func(args, workspace)
         if payload is None:

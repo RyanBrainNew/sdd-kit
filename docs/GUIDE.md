@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.11.3。
+> 文中文件路径默认相对仓库根目录。当前版本 0.12.0。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.11.3`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.12.0`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -421,20 +421,28 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.11.3`、`git push origin v0.11.3`。
+2. 提交后打 tag 并推送：`git tag v0.12.0`、`git push origin v0.12.0`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.11.3 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.12.0 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.3 接入后检查
 
 ```powershell
+python -m sdd doctor
 python -m sdd --version
 python -m sdd verify-core
 python -m sdd verify-agent
 python -m sdd check --all --stage ci --check-git
 ```
+
+`sdd doctor` 是只读接入体检：用 `git ls-files` 确认 `sdd/` 真的入版本，用
+`git show HEAD:AGENTS.md` 确认托管块已提交，再检查 `core.hooksPath` 下的
+`pre-commit` / `commit-msg`、`config.test_commands`、`project` 是否为目录名兜底、
+`sdd/VERSION` 与 manifest 版本是否一致，以及当前仓库应使用 `python -m sdd` 还是全局
+`sdd`。每个失败项都附修复建议；error 非零退出，warning 不影响退出码。加 `--json`
+可获得稳定的 `checks[].id|status|message|fix` 字段。
 
 如果当前仓库还没有 Spec，`check --all` 会跳过，不会一接入就红。
 
@@ -810,7 +818,9 @@ python -m sdd explorer --workspace ..\workspace.json --deep --out explorer.md
 
 已有 `AGENTS.md` 时：
 
-- 托管块外内容一字不改；
+- 托管块放在文件最前面，块内第一条是先 `resume`、必要时 `start-work`、
+  Spec 确认前不改业务代码的硬规则；
+- 已有块会原地更新并移到顶部，块外原文内容整体保留在块之后；
 - 重复执行不会重复追加；
 - `python -m sdd verify-agent` 检查托管块是否与 `sdd/agent-block.md` 一致；
 - CI 会跑 `verify-agent`，防止有人手改托管块。

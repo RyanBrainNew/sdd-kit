@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.11.3-5ee7a8)
+![version](https://img.shields.io/badge/version-0.12.0-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -72,6 +72,10 @@ cd <你的仓库>
 sdd init
 ```
 `sdd init` 会复制或补齐 `sdd/` 核心、合并 `AGENTS.md` 托管块、写入 manifest、创建 `docs/` 布局、安装 hooks 和 CI 模板，最后运行 `verify-core` / `verify-agent`。重复执行是幂等的。
+
+### 接入后怎么确认真的生效
+
+在仓库根目录运行 `sdd doctor`。它只读检查 `sdd/` 是否已入 Git、`HEAD` 中的 `AGENTS.md` 是否含托管块、hooks 是否可用、`test_commands` 是否非空、版本是否一致以及入口是否可执行；每个失败项都给出修复命令。任何 error 都会返回非零退出码，warning 不影响退出码。
 
 可选参数只在需要时加：
 
@@ -181,7 +185,7 @@ Agent 每次读取 `next.action`、`next.submit_with` 和 `next.human_checkpoint
 | 目的 | 命令 |
 |---|---|
 | 全量硬校验 | `sdd check --all --stage ci --check-git` |
-| 核心 / 托管块 | `sdd verify-core` · `sdd verify-agent` |
+| 接入完整性 / 核心 / 托管块 | `sdd doctor` · `sdd verify-core` · `sdd verify-agent` |
 
 ## 升级 sdd-kit 核心
 
@@ -193,9 +197,9 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 
 升级后运行 `python -m sdd manifest --write`、`verify-core`、`verify-agent` 和 `check --all --stage ci --check-git`。推广与回滚见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.11.3
+## 当前版本 0.12.0
 
-0.11.3 让 `sdd verify` 在 `test_commands` 为空时复用 init 的 explorer 探测并写回配置，探测不到则非零退出并给出 `--test-command` 示例。0.11.2 按受众重写 README，并让 `sdd init` 在未传 `--test-command` 时通过 explorer 库调用探测测试命令。0.11.1 补充 `retro YYYY-MM-DD` source 校验；0.11.0 新增知识沉淀层 `sdd recall harvest|check|list`。
+0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面，第一条就是先 `resume`、必要时 `start-work`、Spec 确认前不改业务代码的硬规则。0.11.3 让 `sdd verify` 在 `test_commands` 为空时复用 init 的 explorer 探测并写回配置。
 
 | 状态 | 内容 |
 |---|---|
@@ -297,6 +301,6 @@ Copyright 2026 RyanBrainNew
 
 <div align="center">
 
-**SDD Kit 0.11.3** · 把 SDD 装进仓库
+**SDD Kit 0.12.0** · 把 SDD 装进仓库
 
 </div>
