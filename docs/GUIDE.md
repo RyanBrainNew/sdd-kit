@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.11.2。
+> 文中文件路径默认相对仓库根目录。当前版本 0.11.3。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.11.2`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.11.3`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -55,6 +55,8 @@ python -m sdd init --target "D:\repos\order-api"
 ```
 
 安装 console script 后，也可以在业务仓库直接执行 `sdd init`。`--project`、`--test-command`、`--ci` 都是可选项；未传 `--test-command` 时，`sdd init` 会通过 explorer 的库调用探测测试命令，探测到就写入 `sdd/config.json`，探测不到才 warning。`sdd init` 会做这些事：
+
+测试命令探测发生在两个时点：`sdd init` 未传 `--test-command` 时探测一次；`sdd verify` 发现 `config.test_commands` 为空时，会用同一个 explorer 库函数再探测一次。`verify` 命中后把命令写回 `sdd/config.json` 并继续验证；两次都探测不到时，`verify` 非零退出，列出 `test_globs` 扫描范围和 `sdd init --test-command "<cmd>"` 示例。手动覆盖随时可用 `sdd init --test-command "..."`，或直接编辑 `sdd/config.json` 的 `test_commands`；G5 仍要求非空命令，不会因为探测失败而放宽。
 
 1. 新仓库复制 `sdd/` 核心；已接入仓库默认只补齐缺失文件；
 2. 保留业务仓库已有的 `sdd/config.json` 项目配置；

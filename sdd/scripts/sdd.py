@@ -12,6 +12,7 @@ import ast
 import fnmatch
 import glob
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -88,7 +89,7 @@ except ImportError:  # pragma: no cover - package import fallback
         recall_context,
     )
 
-VERSION = "0.11.2"
+VERSION = "0.11.3"
 EVENT_SCHEMA = 2
 
 SPEC_SECTIONS = (
@@ -9089,6 +9090,34 @@ def command_complete(
     return 0
 
 
+def _load_explorer_module(root: Path) -> Any:
+    path = root / "sdd" / "explorer.py"
+    if not path.is_file():
+        return None
+    module_name = "sdd_explorer_test_detection"
+    try:
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+def detect_test_commands(root: Path) -> list[str]:
+    """Run explorer's shared test-command detection without a subprocess."""
+    module = _load_explorer_module(root)
+    if module is None:
+        return []
+    try:
+        return module.detect_test_commands(root)
+    except Exception:
+        return []
+
+
 def command_verify(
     args: argparse.Namespace, root: Path, config: dict[str, Any]
 ) -> int:
@@ -9099,8 +9128,31 @@ def command_verify(
     if not commands:
         commands = [str(item) for item in config.get("test_commands", []) if str(item).strip()]
     if not commands:
-        print("[sdd] config.json 没有 test_commands；请手动跑测试并把结果写进 verification.md")
-        return 0
+        detected = detect_test_commands(root)
+        if detected:
+            config_path = root / "sdd" / "config.json"
+            config_data = load_json(config_path)
+            config_data["test_commands"] = detected
+            atomic_write_json(config_path, config_data)
+            config["test_commands"] = detected
+            commands = list(detected)
+            print(
+                "[sdd] config.test_commands 为空；已自动探测并写入 "
+                "sdd/config.json：" + " | ".join(detected)
+            )
+        else:
+            globs = config.get("test_globs") or []
+            scope = ", ".join(str(item) for item in globs) or "(config.test_globs 未配置)"
+            eprint(
+                "[sdd] config.test_commands 为空，且当前目录没有可识别的测试文件。"
+            )
+            eprint(f"[sdd] 扫描范围（config.test_globs）：{scope}")
+            eprint("[sdd] 可以先补充测试再重试，或手动指定：")
+            eprint(
+                '[sdd]   sdd init --test-command '
+                '"python -m unittest discover -s tests -v"'
+            )
+            return 2
 
     timeout = args.timeout
     if timeout is None:

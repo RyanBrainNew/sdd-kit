@@ -2412,6 +2412,66 @@ class EvidenceTests(SddFlowBase):
         )
 
 
+class LazyTestDetectionTests(SddFlowBase):
+    def reach_verifying(self):
+        self.new_spec()
+        self.approve_valid_spec()
+        self.complete_design()
+        self.complete_tasks()
+        self.run_sdd("complete", "--spec", SPEC_ID, "--evidence", "开始实现")
+        self.finish_implementation()
+        self.set_config(test_commands=[])
+
+    def set_config(self, **values):
+        path = self.root / "sdd" / "config.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        config.update(values)
+        path.write_text(
+            json.dumps(config, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    def test_verify_detects_test_commands_when_config_is_empty(self):
+        self.reach_verifying()
+        self.write("pyproject.toml", "[project]\nname = 'demo'\n")
+
+        result = self.run_sdd("verify", "--spec", SPEC_ID)
+
+        self.assertIn("已自动探测并写入", result.stdout)
+        config = json.loads(
+            (self.root / "sdd" / "config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            config["test_commands"],
+            ["python -m unittest discover -s tests -v"],
+        )
+        verification = (
+            self.root / "docs" / "specs" / SPEC_ID / "verification.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "Command: `python -m unittest discover -s tests -v`",
+            verification,
+        )
+
+    def test_verify_without_test_commands_fails_with_example(self):
+        self.reach_verifying()
+        (self.root / "tests" / "test_status.py").unlink()
+
+        result = self.run_sdd("verify", "--spec", SPEC_ID, expect=2)
+
+        output = result.stdout + result.stderr
+        self.assertIn("当前目录没有可识别的测试文件", output)
+        self.assertIn("test_globs", output)
+        self.assertIn(
+            'sdd init --test-command "python -m unittest discover -s tests -v"',
+            output,
+        )
+        config = json.loads(
+            (self.root / "sdd" / "config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(config["test_commands"], [])
+
+
 class TestCoverageTests(SddFlowBase):
     def config(self):
         return json.loads(
