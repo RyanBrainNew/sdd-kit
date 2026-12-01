@@ -475,7 +475,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--workflow",
         default=None,
-        help="workflow preset name; default: sdd/config.json workflow",
+        help=(
+            "workflow preset: l2-standard|l2-hotfix|l2-strict|l2-refactor; "
+            "default: sdd/config.json workflow"
+        ),
     )
     p.add_argument("--risk", default="low", choices=["low", "medium", "high"])
     p.add_argument("--risk-label", action="append", default=[])

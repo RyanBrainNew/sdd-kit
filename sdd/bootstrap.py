@@ -19,6 +19,7 @@ from typing import Any, Iterator
 from .agents import merge_managed_block, sync_agents, verify_agents
 from .core import manifest_payload, verify_core, write_manifest
 from .explorer import detect_test_commands
+from .skills import install_skills
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -75,6 +76,14 @@ def add_init_arguments(parser: argparse.ArgumentParser) -> None:
         "--no-agent",
         action="store_true",
         help="do not merge the managed block into AGENTS.md",
+    )
+    parser.add_argument(
+        "--no-skill",
+        action="store_true",
+        help=(
+            "do not install agent skills or explicit /sdd entry points "
+            "for detected .claude/.agents/.codex/.cursor directories"
+        ),
     )
     parser.add_argument(
         "--force",
@@ -286,6 +295,17 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
     else:
         payload["warnings"].append(
             "AGENTS.md was not updated (--no-agent); verify-agent is skipped"
+        )
+
+    if not getattr(args, "no_skill", False):
+        skills = install_skills(target, apply)
+        payload["actions"].extend(skills["actions"])
+        payload["preserved"].extend(skills["preserved"])
+        payload["warnings"].extend(skills["warnings"])
+        payload["errors"].extend(skills["errors"])
+    else:
+        payload["warnings"].append(
+            "agent skill/command 未安装 (--no-skill)"
         )
 
     additions, gitignore_text = _gitignore_plan(target)

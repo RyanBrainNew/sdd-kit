@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.12.0。
+> 文中文件路径默认相对仓库根目录。当前版本 0.13.0。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.12.0`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.13.0`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -421,10 +421,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.12.0`、`git push origin v0.12.0`。
+2. 提交后打 tag 并推送：`git tag v0.13.0`、`git push origin v0.13.0`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.12.0 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.13.0 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.3 接入后检查
@@ -524,6 +524,59 @@ python -m sdd workflow validate --file sdd/workflows/l2-refactor.json --json
 `gates` 已偏离标准默认）> 预设 `gates` > 代码默认值。旧 Spec 没有 `workflow`
 字段时按 `l2-standard@1` 处理。
 当前版本仍未提供 `upgrade-workflow` 命令；需要换预设时重新建 Spec 或等后续版本。
+
+### 5.6 三层触发与 `/sdd` 入口
+
+`sdd init` 会检测仓库已有的 agent 目录，并按对应格式生成 skill 与显式入口：
+
+| 检测目录 | skill | 显式入口 |
+|---|---|---|
+| `.claude/` | `.claude/skills/sdd/SKILL.md` | `.claude/commands/sdd.md`（`/sdd`） |
+| `.agents/` | `.agents/skills/sdd/SKILL.md` | `.agents/commands/sdd.md` |
+| `.codex/` | `.codex/skills/sdd/SKILL.md` | `.codex/prompts/sdd.md`（`/sdd`） |
+| `.cursor/` | `.cursor/rules/sdd.mdc` | `.cursor/commands/sdd.md` |
+
+生成内容只做一件事：让 Agent 先运行 `python -m sdd resume --json`；有进行中的
+Spec 就执行 `next.action`，没有 Spec 才进入选路。`--no-skill` 跳过这些文件。
+所有文件都带 `<!-- SDD:MANAGED:START -->` / `<!-- SDD:MANAGED:END -->` 托管标记：
+托管块内带模板哈希，重复 `sdd init` 只替换未被用户改动的块；用户改过块内容时
+整份文件保留，块外内容也始终保留。没有标记的用户文件不会被改写。
+
+三层触发的确定性并不相同：
+
+| 层 | 触发方式 | 确定性 |
+|---|---|---|
+| 1 | 用户显式调用 `/sdd <需求描述>` | **硬保证**：只要 agent 支持该入口，调用就一定进入流程 |
+| 2 | skill 自动匹配“新增功能 / 修复 bug / 重构 / 某项改动该怎么做”类请求 | 高，但依赖模型识别，**不是硬保证** |
+| 3 | `AGENTS.md` 托管块 | 兜底，最弱；agent 可能忽略 |
+
+不要把它描述成“100% 无感”。只有第一层是硬保证；第二层能减少“忘了用 SDD”的
+概率，但不能承诺每次都触发；第三层只是最后提醒。三层都不复制状态机规则，最终
+都回到 `sdd resume --json` → `next.action`。
+
+没有 Spec 时按需求类型选预设：
+
+| 需求类型 | 推荐预设 |
+|---|---|
+| 修 bug、紧急、小改 | `l2-hotfix` |
+| 安全、数据迁移、破坏性变更、公共 API | `l2-strict` |
+| 行为保持型重构、清理 | `l2-refactor` |
+| 其余新需求 | `l2-standard` |
+
+触发器会给出 2–4 个选项并默认推荐；用户已显式指定工作流时不追问，直接使用。
+CLI 等价写法是
+`--workflow l2-standard|l2-hotfix|l2-strict|l2-refactor`；非法名称会报错并列出
+仓库内可用的预设。选择结果写入该 Spec 的 `workflow.json` 快照。
+
+三种真实用法：
+
+1. **显式**：`/sdd 给订单导出加筛选`。这是唯一硬保证的入口。
+2. **自然语言**：“帮我修个登录超时 bug”。期望 skill 自动匹配为 `l2-hotfix`，
+   但模型可能不触发；没触发时补一句 `/sdd 用 hotfix 修登录超时`。
+3. **已偏离流程**：先运行 `python -m sdd doctor` 做只读接入体检；再用
+   `python -m sdd status --json` 和 `python -m sdd check --all --stage ci`
+   找出没有按 `next.action` 推进的 Spec，最后回到
+   `python -m sdd resume --json`。
 
 ---
 

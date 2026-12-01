@@ -183,6 +183,160 @@ class InitCliTest(unittest.TestCase):
             warning,
         )
 
+    def test_init_installs_claude_skill_and_slash_command(self):
+        target = self.base / "claude-repo"
+        (target / ".claude").mkdir(parents=True)
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        skill = target / ".claude" / "skills" / "sdd" / "SKILL.md"
+        command = target / ".claude" / "commands" / "sdd.md"
+        self.assertTrue(skill.is_file())
+        self.assertTrue(command.is_file())
+        text = skill.read_text(encoding="utf-8")
+        for expected in (
+            "新增功能",
+            "修复 bug",
+            "重构",
+            "某项改动该怎么做",
+            "python -m sdd resume --json",
+            "next.action",
+            "l2-standard",
+            "l2-hotfix",
+            "l2-strict",
+            "l2-refactor",
+            "显式指定",
+            "不追问",
+        ):
+            self.assertIn(expected, text)
+        self.assertIn(
+            {"action": "install-skill", "path": ".claude/skills/sdd/SKILL.md"},
+            payload["actions"],
+        )
+        self.assertIn(
+            {"action": "install-command", "path": ".claude/commands/sdd.md"},
+            payload["actions"],
+        )
+        self.assertIn("$ARGUMENTS", command.read_text(encoding="utf-8"))
+
+    def test_init_generates_entry_points_for_each_detected_agent(self):
+        target = self.base / "multi-agent"
+        for name in (".claude", ".agents", ".codex", ".cursor"):
+            (target / name).mkdir(parents=True)
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        for relative in (
+            ".claude/skills/sdd/SKILL.md",
+            ".claude/commands/sdd.md",
+            ".agents/skills/sdd/SKILL.md",
+            ".agents/commands/sdd.md",
+            ".codex/skills/sdd/SKILL.md",
+            ".codex/prompts/sdd.md",
+            ".cursor/rules/sdd.mdc",
+            ".cursor/commands/sdd.md",
+        ):
+            self.assertTrue((target / relative).is_file(), relative)
+        self.assertIn(
+            "某项改动该怎么做",
+            (target / ".cursor" / "rules" / "sdd.mdc").read_text(
+                encoding="utf-8"
+            ),
+        )
+
+    def test_init_only_touches_detected_agents(self):
+        target = self.base / "cursor-only"
+        (target / ".cursor").mkdir(parents=True)
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        self.assertTrue((target / ".cursor" / "rules" / "sdd.mdc").is_file())
+        self.assertFalse((target / ".claude").exists())
+        self.assertFalse((target / ".codex").exists())
+
+    def test_no_skill_skips_entry_points(self):
+        target = self.base / "no-skill"
+        (target / ".claude").mkdir(parents=True)
+
+        payload, _ = self.run_init(
+            target, "--no-hooks", "--no-skill"
+        )
+
+        self.assertTrue(payload["ok"])
+        self.assertFalse((target / ".claude" / "skills").exists())
+        self.assertFalse((target / ".claude" / "commands").exists())
+        self.assertTrue(
+            any("--no-skill" in item for item in payload["warnings"])
+        )
+
+    def test_second_init_keeps_user_edits_outside_managed_block(self):
+        target = self.base / "skill-edits"
+        (target / ".claude").mkdir(parents=True)
+        self.run_init(target, "--no-hooks")
+        skill = target / ".claude" / "skills" / "sdd" / "SKILL.md"
+        skill.write_text(
+            skill.read_text(encoding="utf-8")
+            + "\n## 团队补充\n\n保留这段用户内容。\n",
+            encoding="utf-8",
+        )
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["actions"], [])
+        text = skill.read_text(encoding="utf-8")
+        self.assertIn("保留这段用户内容。", text)
+        self.assertEqual(text.count("<!-- SDD:MANAGED:START -->"), 1)
+        self.assertEqual(text.count("<!-- SDD:MANAGED:END -->"), 1)
+
+    def test_init_preserves_unmarked_user_skill(self):
+        target = self.base / "custom-skill"
+        skill = target / ".claude" / "skills" / "sdd" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("# 我自己的 skill\n", encoding="utf-8")
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        self.assertEqual(
+            skill.read_text(encoding="utf-8"), "# 我自己的 skill\n"
+        )
+        self.assertIn(".claude/skills/sdd/SKILL.md", payload["preserved"])
+
+    def test_second_init_keeps_user_edit_inside_managed_block(self):
+        target = self.base / "skill-body-edits"
+        (target / ".claude").mkdir(parents=True)
+        self.run_init(target, "--no-hooks")
+        skill = target / ".claude" / "skills" / "sdd" / "SKILL.md"
+        edited = skill.read_text(encoding="utf-8").replace(
+            "先恢复当前工作",
+            "用户改过的标题",
+        )
+        skill.write_text(edited, encoding="utf-8")
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["actions"], [])
+        self.assertIn("用户改过的标题", skill.read_text(encoding="utf-8"))
+        self.assertIn(".claude/skills/sdd/SKILL.md", payload["preserved"])
+
+    def test_dry_run_plans_skill_without_writing(self):
+        target = self.base / "dry-skill"
+        (target / ".claude").mkdir(parents=True)
+
+        payload, _ = self.run_init(target, "--dry-run")
+
+        self.assertTrue(payload["ok"])
+        self.assertIn(
+            {"action": "install-skill", "path": ".claude/skills/sdd/SKILL.md"},
+            payload["actions"],
+        )
+        self.assertFalse((target / ".claude" / "skills").exists())
+
     def test_second_run_is_repair_and_keeps_files_unchanged(self):
         target = self.base / "demo"
         target.mkdir()

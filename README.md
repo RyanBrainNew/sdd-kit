@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.12.0-5ee7a8)
+![version](https://img.shields.io/badge/version-0.13.0-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -61,6 +61,19 @@ sdd merge --spec SPEC-REQ-001 --human --evidence "交付已确认"
 ```
 之后 Agent 用生成的 `PR_BODY.md` 创建 PR；PR 审核与合并仍由管理员按仓库规则完成。
 
+## 触发方式：显式 / 自动 / 兜底
+
+`sdd init` 检测 `.claude/`、`.agents/`、`.codex/`、`.cursor/` 后生成 skill 与入口
+（如 `/sdd`，`--no-skill` 可跳过）；重复 init 只更新未被用户改动的托管块。
+
+| 层 | 触发方式 | 确定性 |
+|---|---|---|
+| 1 | 显式 `/sdd <需求描述>` | 硬保证：用户主动调用就一定进入流程 |
+| 2 | skill 自动匹配“新增功能 / 修复 bug / 重构”类请求 | 高，但依赖模型识别，不是硬保证 |
+| 3 | `AGENTS.md` 托管块 | 兜底，最弱，Agent 可能忽略 |
+
+只有第一层是硬保证；自然语言可能不触发，补 `/sdd ...`；不承诺“100% 无感”，三层都回到 `sdd resume --json` → `next.action`。选路见 [GUIDE](docs/GUIDE.md)。
+
 ## 快速开始
 
 前置条件：Python 3.11+、Git。所有命令在仓库根目录执行。
@@ -88,7 +101,7 @@ sdd init
 | `--force` | 升级或修复已接入仓库的核心 | `sdd init --force` |
 | `--dry-run` | 先看计划，不写文件 | `sdd init --dry-run` |
 | `--json` | Agent 或脚本解析稳定字段 | `sdd init --json` |
-| `--no-hooks` / `--no-agent` | 暂不安装 hooks / 不改 `AGENTS.md` | `sdd init --no-hooks` |
+| `--no-hooks` / `--no-agent` / `--no-skill` | 暂不安装 hooks / 不改 `AGENTS.md` / 不生成 skill 与入口 | `sdd init --no-hooks` |
 | `--source` | 离线或指定核心来源 | `sdd init --source <kit>` |
 
 平台团队批量接入、试点选择和回滚步骤见 [ADOPTION.md](ADOPTION.md)。旧入口 `python bootstrap.py` 保留为兼容 shim，会打印弃用提示。
@@ -197,9 +210,9 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 
 升级后运行 `python -m sdd manifest --write`、`verify-core`、`verify-agent` 和 `check --all --stage ci --check-git`。推广与回滚见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.12.0
+## 当前版本 0.13.0
 
-0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面，第一条就是先 `resume`、必要时 `start-work`、Spec 确认前不改业务代码的硬规则。0.11.3 让 `sdd verify` 在 `test_commands` 为空时复用 init 的 explorer 探测并写回配置。
+0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面，第一条就是先 `resume`、必要时 `start-work`、Spec 确认前不改业务代码的硬规则。0.11.3 让 `sdd verify` 在 `test_commands` 为空时复用 init 的 explorer 探测并写回配置。
 
 | 状态 | 内容 |
 |---|---|
@@ -301,6 +314,6 @@ Copyright 2026 RyanBrainNew
 
 <div align="center">
 
-**SDD Kit 0.12.0** · 把 SDD 装进仓库
+**SDD Kit 0.13.0** · 把 SDD 装进仓库
 
 </div>
