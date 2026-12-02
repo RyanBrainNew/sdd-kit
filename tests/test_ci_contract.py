@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from tests.test_sdd import SPEC_ID, SPEC_TEXT, SddFlowBase
+from sdd.testing import ac
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -27,8 +28,8 @@ class CiWorkflowTests(SddFlowBase):
         )
         return result
 
+    @ac("AC-003-1", "AC-003-2", "AC-003-3", "AC-005-3")
     def test_ci_workflow_runs_sdd_checks(self):
-        # [AC-003-1] [AC-003-2] [AC-003-3] [AC-005-3]
         workflow = (KIT_ROOT / ".github" / "workflows" / "tests.yml").read_text(
             encoding="utf-8"
         )

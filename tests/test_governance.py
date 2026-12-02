@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import unittest
+from sdd.testing import ac
 
 try:
     from tests.test_sdd import SPEC_ID, SPEC_TEXT, SddFlowBase
@@ -54,8 +55,9 @@ class ApprovalBindingTests(GovernanceFlowBase):
         self.approve_valid_spec()
         self.complete_design()
 
+    @ac("AC-001-1")
     def test_approve_records_digest_and_gate_report(self):
-        """[AC-001-1] approve 写入审批摘要，并同步到 G0/G1 报告。"""
+        """approve 写入审批摘要，并同步到 G0/G1 报告。"""
         state = self.state()
         digest = state.get("approved_spec_digest")
         self.assertTrue(digest)
@@ -69,8 +71,9 @@ class ApprovalBindingTests(GovernanceFlowBase):
         self.assertIn("审批 Spec 摘要", report)
         self.assertIn(digest, report)
 
+    @ac("AC-001-2", "AC-001-3")
     def test_spec_change_blocks_until_reapprove(self):
-        """[AC-001-2] [AC-001-3] 审批后修改 Spec 触发 G1-08，reapprove 后恢复。"""
+        """审批后修改 Spec 触发 G1-08，reapprove 后恢复。"""
         path = self.root / "docs/specs/SPEC-ORDER-001/spec.md"
         original = path.read_text(encoding="utf-8")
         path.write_text(
@@ -106,8 +109,9 @@ class ApprovalBindingTests(GovernanceFlowBase):
             self.state()["approval_evidence"], "需求重新确认"
         )
 
+    @ac("AC-001-4")
     def test_reapprove_requires_human_and_reason(self):
-        """[AC-001-4] reapprove 缺 human 或理由为空时拒绝。"""
+        """reapprove 缺 human 或理由为空时拒绝。"""
         before = self.state()["approved_spec_digest"]
         self.run_sdd(
             "reapprove",
@@ -132,8 +136,9 @@ class ApprovalBindingTests(GovernanceFlowBase):
         )
         self.assertEqual(self.state()["approved_spec_digest"], before)
 
+    @ac("AC-001-4")
     def test_legacy_active_spec_without_digest_blocks(self):
-        """[AC-001-4] 活跃 Spec 缺审批摘要时给出迁移命令。"""
+        """活跃 Spec 缺审批摘要时给出迁移命令。"""
         state_path = self.root / "docs/specs/SPEC-ORDER-001/state.json"
         state = self.state()
         state.pop("approved_spec_digest", None)
@@ -157,8 +162,9 @@ class ImpactTests(GovernanceFlowBase):
         super().setUp()
         self.prepared_tasks_state()
 
+    @ac("AC-002-1")
     def test_impact_lists_links_and_paths(self):
-        """[AC-002-1] impact 输出 FEAT/FR/AC/Task/测试/路径。"""
+        """impact 输出 FEAT/FR/AC/Task/测试/路径。"""
         payload = self.json_command(
             "impact", "--spec", SPEC_ID, "--json"
         )
@@ -177,8 +183,9 @@ class ImpactTests(GovernanceFlowBase):
         self.assertIsInstance(payload["code_paths"], list)
         self.assertFalse(payload["approval_required"])
 
+    @ac("AC-002-2")
     def test_impact_reports_missing_links(self):
-        """[AC-002-2] change-set 引用不存在 AC 时 impact 输出 missing。"""
+        """change-set 引用不存在 AC 时 impact 输出 missing。"""
         self.write(
             "docs/specs/SPEC-ORDER-001/change-set.md",
             "# 变更集（Change Set）\n\n"
@@ -192,8 +199,9 @@ class ImpactTests(GovernanceFlowBase):
         self.assertIn("AC-999-1", payload["missing"])
         self.assertTrue(payload["approval_required"])
 
+    @ac("AC-002-3")
     def test_approval_required_combinations(self):
-        """[AC-002-3] pending change-set 或摘要变化时要求审批。"""
+        """pending change-set 或摘要变化时要求审批。"""
         self.run_sdd(
             "change",
             "--spec",
@@ -228,8 +236,9 @@ class ChangeSetTests(GovernanceFlowBase):
         super().setUp()
         self.prepared_tasks_state()
 
+    @ac("AC-003-1")
     def test_change_writes_required_fields(self):
-        """[AC-003-1] change 生成完整 change-set 记录。"""
+        """change 生成完整 change-set 记录。"""
         payload = self.json_command(
             "change",
             "--spec",
@@ -256,8 +265,9 @@ class ChangeSetTests(GovernanceFlowBase):
         ):
             self.assertIn(expected, text)
 
+    @ac("AC-003-2")
     def test_reapprove_marks_change_approved(self):
-        """[AC-003-2] reapprove 将 pending change-set 标记为 approved。"""
+        """reapprove 将 pending change-set 标记为 approved。"""
         self.run_sdd(
             "change", "--spec", SPEC_ID, "--reason", "AC 语义调整"
         )
@@ -283,8 +293,9 @@ class ChangeSetTests(GovernanceFlowBase):
         actions = [item.get("action") for item in self.state()["approvals"]]
         self.assertIn("reapprove_spec", actions)
 
+    @ac("AC-003-4")
     def test_docs_only_change_is_explicit_exemption(self):
-        """[AC-003-4] docs-only 显式豁免且不要求 reapprove。"""
+        """docs-only 显式豁免且不要求 reapprove。"""
         payload = self.json_command(
             "change",
             "--spec",
@@ -303,8 +314,9 @@ class ChangeSetTests(GovernanceFlowBase):
         )
         self.assertFalse(impact["approval_required"])
 
+    @ac("AC-003-5")
     def test_invalid_change_reference_fails(self):
-        """[AC-003-5] change-set 引用不存在 AC 时失败且不落盘。"""
+        """change-set 引用不存在 AC 时失败且不落盘。"""
         tasks_path = self.root / "docs/specs/SPEC-ORDER-001/tasks.md"
         tasks_path.write_text(
             tasks_path.read_text(encoding="utf-8").replace(
@@ -334,8 +346,9 @@ class ChangeEnforcementTests(GovernanceFlowBase):
         self.run_sdd("complete", "--spec", SPEC_ID, "--evidence", "开始实现")
         self.init_git()
 
+    @ac("AC-003-3")
     def test_pending_change_blocks_code_commit(self):
-        """[AC-003-3] pending change-set 阻断暂存代码的 pre-commit。"""
+        """pending change-set 阻断暂存代码的 pre-commit。"""
         self.run_sdd(
             "change", "--spec", SPEC_ID, "--reason", "范围调整"
         )
@@ -358,8 +371,9 @@ class ChangeEnforcementTests(GovernanceFlowBase):
         )
         self.run_sdd("hook", "pre-commit", expect=0)
 
+    @ac("AC-003-4")
     def test_docs_only_allows_docs_but_blocks_code(self):
-        """[AC-003-4] docs-only 放行文档提交但阻断代码提交。"""
+        """docs-only 放行文档提交但阻断代码提交。"""
         self.run_sdd(
             "change",
             "--spec",
@@ -377,8 +391,9 @@ class ChangeEnforcementTests(GovernanceFlowBase):
         blocked = self.run_sdd("hook", "pre-commit", expect=1)
         self.assertIn("docs-only", blocked.stdout + blocked.stderr)
 
+    @ac("AC-003-3")
     def test_ci_blocks_pending_change(self):
-        """[AC-003-3] 普通 stage 检查同样报告 G1-09。"""
+        """普通 stage 检查同样报告 G1-09。"""
         self.run_sdd(
             "change", "--spec", SPEC_ID, "--reason", "范围调整"
         )
@@ -397,8 +412,9 @@ class GovernanceBoundaryTests(GovernanceFlowBase):
         self.new_spec()
         self.approve_valid_spec()
 
+    @ac("AC-004-1")
     def test_reapprove_is_cli_only_human_action(self):
-        """[AC-004-1] reapprove 只允许 CLI 人工动作。"""
+        """reapprove 只允许 CLI 人工动作。"""
         rejected = self.run_sdd(
             "reapprove",
             "--spec",
@@ -419,8 +435,9 @@ class GovernanceBoundaryTests(GovernanceFlowBase):
                 human=False,
             )
 
+    @ac("AC-004-2")
     def test_merged_legacy_spec_is_compatible(self):
-        """[AC-004-2] MERGED 历史 Spec 缺摘要时不阻断。"""
+        """MERGED 历史 Spec 缺摘要时不阻断。"""
         state = self.state()
         state["state"] = "MERGED"
         state.pop("approved_spec_digest", None)
@@ -431,8 +448,9 @@ class GovernanceBoundaryTests(GovernanceFlowBase):
         )
         self.assertEqual(errors, [])
 
+    @ac("AC-004-3")
     def test_release_metadata_matches_package_version(self):
-        """[AC-004-3] 发布版本文件与核心版本常量一致。"""
+        """发布版本文件与核心版本常量一致。"""
         version = (self.root / "sdd" / "VERSION").read_text(
             encoding="utf-8"
         ).strip()
@@ -448,8 +466,9 @@ class GovernanceBoundaryTests(GovernanceFlowBase):
 
 
 class FeatMapSyncTests(unittest.TestCase):
+    @ac("AC-004-2")
     def test_separator_rows_are_not_treated_as_data(self):
-        """[AC-004-2] FEAT 映射重复同步不能累积分隔行。"""
+        """FEAT 映射重复同步不能累积分隔行。"""
         text = (
             "## FEAT 映射\n\n"
             "| FEAT | 工作项 ID | Spec ID | FR | AC |\n"

@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.14.3。
+> 文中文件路径默认相对仓库根目录。当前版本 0.14.4。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.14.3`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.14.4`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -446,10 +446,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.14.3`、`git push origin v0.14.3`。
+2. 提交后打 tag 并推送：`git tag v0.14.4`、`git push origin v0.14.4`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.14.3 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.14.4 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -603,6 +603,48 @@ CLI 等价写法是
    `python -m sdd status --json` 和 `python -m sdd check --all --stage ci`
    找出没有按 `next.action` 推进的 Spec，最后回到
    `python -m sdd resume --json`。
+
+### 5.7 测试与 AC 标记（T-03）
+
+测试用装饰器声明覆盖的验收条件，而不是在注释里写编号：
+
+```python
+from sdd.testing import ac
+
+
+class OrderTest(unittest.TestCase):
+    @ac("AC-001-1", "AC-001-2")
+    def test_cancel_pending_order(self):
+        self.assertTrue(True)
+
+    @ac("AC-002-1")
+    @ac("AC-002-2")
+    def test_reject_paid_order(self):
+        self.assertTrue(True)
+```
+
+`sdd.testing.ac` 是空操作装饰器：只把 `__sdd_acs__` 元数据挂在函数上，不改变
+测试运行行为。它可以一次传多个 AC，也可以叠加；`from sdd.testing import ac`
+随 `sdd/` 核心一起复制，不需要额外依赖。
+
+`check` / `trace` 只做 AST 扫描，不 import、不执行测试模块：
+
+- 识别 `@ac("AC-...")`、`@sdd_ac("AC-...")`，也识别 `@sdd.testing.ac(...)`
+  这类属性调用；
+- 参数可以是字符串常量、列表/元组/集合，或 `ac=` / `acs=` / `id=` / `ids=`
+  关键字；
+- 只统计名称以 `test` 开头且函数体有可执行语句的函数；`pass` 或只有 docstring
+  的空测试不计；
+- Spec 中每个 AC 至少要有一个标记测试，否则 `check` 失败并列出缺失项；装饰器
+  里的 AC 必须存在于任一 `spec.md`，否则失败；一个测试标多个 AC、多个测试标
+  同一 AC 都通过。
+
+**legacy 过渡期**：函数 docstring 或 `#` 注释里的 `[AC-...]` / `AC-...` 字面量
+仍然能被识别并计入覆盖，但 `check` / `trace` 会输出 `warning` 并标记为
+`legacy`。过渡期不阻断；新测试应直接使用装饰器。函数体普通字符串中的 AC 编号
+（测试数据、Spec 片段）不算 legacy 标记。同一测试同时有装饰器和 legacy 字面量
+时以装饰器为准，legacy 仍会告警。sdd-kit 自身已完成迁移，`check` 对自身为
+0 legacy。
 
 ---
 

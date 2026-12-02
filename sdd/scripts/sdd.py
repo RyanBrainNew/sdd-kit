@@ -43,6 +43,7 @@ try:
         pattern_applies,
         review_required_for,
         scan_test_definitions,
+        test_ac_annotations,
         test_reference_errors,
         traceability_errors,
         validate_review_findings,
@@ -65,6 +66,7 @@ except ImportError:  # pragma: no cover - package import fallback
         pattern_applies,
         review_required_for,
         scan_test_definitions,
+        test_ac_annotations,
         test_reference_errors,
         traceability_errors,
         validate_review_findings,
@@ -94,7 +96,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.14.3"
+VERSION = "0.14.4"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
@@ -2902,12 +2904,20 @@ def fallback_test_function_acs(text: str) -> dict[str, set[str]]:
     return results
 
 
-def test_function_acs(text: str) -> dict[str, set[str]]:
+def test_function_ac_records(text: str) -> dict[str, dict[str, set[str]]]:
     try:
         tree = ast.parse(text)
     except SyntaxError:
-        return fallback_test_function_acs(text)
-    results: dict[str, set[str]] = {}
+        return {
+            name: {
+                "marked_acs": set(),
+                "legacy_acs": set(acs),
+                "invalid_ac_markers": set(),
+                "acs": set(acs),
+            }
+            for name, acs in fallback_test_function_acs(text).items()
+        }
+    results: dict[str, dict[str, set[str]]] = {}
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -2924,27 +2934,94 @@ def test_function_acs(text: str) -> dict[str, set[str]]:
             and not isinstance(statement, ast.Pass)
         ]
         if not meaningful:
-            results[node.name] = set()
+            results[node.name] = {
+                "marked_acs": set(),
+                "legacy_acs": set(),
+                "invalid_ac_markers": set(),
+                "acs": set(),
+            }
             continue
-        segment = ast.get_source_segment(text, node) or ""
-        results[node.name] = set(extract_acs(segment))
+        annotations = test_ac_annotations(text, node)
+        results[node.name] = {
+            "marked_acs": set(annotations["marked_acs"]),
+            "legacy_acs": set(annotations["legacy_acs"]),
+            "invalid_ac_markers": set(annotations["invalid_ac_markers"]),
+            "acs": set(annotations["acs"]),
+        }
     return results
 
 
-def check_test_coverage(root: Path, config: dict[str, Any], spec_acs: list[str]) -> list[str]:
+def test_function_acs(text: str) -> dict[str, set[str]]:
+    return {
+        name: set(record["acs"])
+        for name, record in test_function_ac_records(text).items()
+    }
+
+
+def all_spec_ac_ids(root: Path, config: dict[str, Any]) -> set[str]:
+    acs: set[str] = set()
+    base = spec_root(root, config)
+    if base.is_dir():
+        for path in base.glob("*/spec.md"):
+            acs.update(extract_acs(read_text(path)))
+    return acs
+
+
+def test_ac_coverage_records(
+    root: Path, config: dict[str, Any]
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for path in collect_test_files(root, config):
+        relative = path.relative_to(root).as_posix()
+        for name, record in test_function_ac_records(read_text(path)).items():
+            records.append({"path": relative, "name": name, **record})
+    return records
+
+
+def check_test_coverage(
+    root: Path,
+    config: dict[str, Any],
+    spec_acs: list[str],
+    warnings: Optional[list[str]] = None,
+) -> list[str]:
     files = collect_test_files(root, config)
     if not files:
         return ["没有找到测试文件；请按 config.json 的 test_globs 添加测试"]
+    records = test_ac_coverage_records(root, config)
     covered: set[str] = set()
-    for path in files:
-        for acs in test_function_acs(read_text(path)).values():
-            covered.update(acs)
+    marked: set[str] = set()
+    invalid: list[str] = []
+    for record in records:
+        covered.update(record["acs"])
+        marked.update(record["marked_acs"])
+        for value in record["invalid_ac_markers"]:
+            invalid.append(
+                f"{record['path']}::{record['name']} 的 @ac(...) "
+                f"不是有效 AC 编号：{value}"
+            )
+    errors: list[str] = []
     missing = sorted(set(spec_acs) - covered)
     if missing:
-        return [
-            "测试函数的函数体内没有关联以下 AC：" + ", ".join(missing)
-        ]
-    return []
+        errors.append(
+            "测试函数的函数体内没有关联以下 AC："
+            + ", ".join(missing)
+            + "（请使用 @ac(\"AC-...\") 标记）"
+        )
+    unknown = sorted(marked - all_spec_ac_ids(root, config) - set(spec_acs))
+    if unknown:
+        errors.append(
+            "测试装饰器标记了 Spec 中不存在的 AC：" + ", ".join(unknown)
+        )
+    errors.extend(invalid)
+    if warnings is not None:
+        for record in records:
+            legacy = sorted(record["legacy_acs"])
+            if legacy:
+                warnings.append(
+                    f"legacy AC 字面量：{record['path']}::{record['name']} "
+                    f"使用 {', '.join(legacy)}；请改为 @ac(...) 装饰器"
+                )
+    return errors
 
 
 EVIDENCE_SCHEMA = 1
@@ -4932,6 +5009,7 @@ def run_checks(
     state: dict[str, Any],
     stage: str,
     check_git_trailer: bool = False,
+    warnings: Optional[list[str]] = None,
 ) -> tuple[list[str], str]:
     if stage == "auto":
         current = str(state.get("state", "DRAFT"))
@@ -5007,7 +5085,9 @@ def run_checks(
         )
         errors.extend(check_event_chain(directory))
         if not legacy_merged:
-            errors.extend(check_test_coverage(root, config, spec_acs))
+            errors.extend(
+                check_test_coverage(root, config, spec_acs, warnings)
+            )
         errors.extend(
             check_verification_evidence(
                 root,
@@ -7393,6 +7473,7 @@ def command_check(
         for directory in directories:
             state = load_json(directory / "state.json")
             spec_id = str(state.get("spec_id", directory.name))
+            spec_warnings: list[str] = []
             errors, resolved_stage = run_checks(
                 root,
                 config,
@@ -7400,6 +7481,7 @@ def command_check(
                 state,
                 args.stage,
                 args.check_git,
+                spec_warnings,
             )
             workflow = resolve_workflow(root, directory, state)
             contexts = waiver_contexts(directory, resolved_stage)
@@ -7424,6 +7506,7 @@ def command_check(
                     "stage": resolved_stage,
                     "ok": not blocking,
                     "errors": blocking,
+                    "warnings": spec_warnings,
                     "waived": waived,
                     "checks": checks,
                     "summary": {
@@ -7441,6 +7524,8 @@ def command_check(
                         print(f"- {error}")
                 else:
                     print(f"[sdd] {spec_id} check passed (stage={resolved_stage})")
+                for warning in spec_warnings:
+                    print(f"[sdd] warning: {warning}")
 
         ok = all(item["ok"] for item in results) and repos_ok
         if args.json:
@@ -7465,8 +7550,15 @@ def command_check(
         return 0 if ok else 1
 
     _, directory, state = resolve_spec(root, config, args.spec)
+    spec_warnings: list[str] = []
     errors, resolved_stage = run_checks(
-        root, config, directory, state, args.stage, args.check_git
+        root,
+        config,
+        directory,
+        state,
+        args.stage,
+        args.check_git,
+        spec_warnings,
     )
     workflow = resolve_workflow(root, directory, state)
     spec_id = str(state.get("spec_id", directory.name))
@@ -7493,6 +7585,7 @@ def command_check(
                     "ok": not blocking,
                     "stage": resolved_stage,
                     "errors": blocking,
+                    "warnings": spec_warnings,
                     "waived": waived,
                     "checks": checks,
                     "summary": {
@@ -7512,6 +7605,9 @@ def command_check(
             print(f"- {error}")
     else:
         print(f"[sdd] check passed (stage={resolved_stage})")
+    if not args.json:
+        for warning in spec_warnings:
+            print(f"[sdd] warning: {warning}")
     return 1 if blocking else 0
 
 
@@ -8443,6 +8539,7 @@ def build_trace(
         "commits": [],
         "evidence": {"path": None, "records": []},
         "missing": [],
+        "warnings": [],
         "chain": [],
     }
     missing: list[dict[str, str]] = []
@@ -8459,6 +8556,13 @@ def build_trace(
                 missing.append(
                     {"link": "ac", "detail": "测试函数体内没有 AC 标签"}
                 )
+            legacy = list(record.get("legacy_acs") or [])
+            if legacy:
+                payload["warnings"].append(
+                    f"测试 {record.get('path')}::{record.get('class')}#"
+                    f"{record.get('name')} 使用 legacy AC 字面量 "
+                    f"{', '.join(legacy)}；请改为 @ac(...) 装饰器"
+                )
             payload["chain"].append(
                 {
                     "link": "test",
@@ -8467,6 +8571,29 @@ def build_trace(
             )
     elif entry_type == "ac":
         acs = [entry_value]
+        definitions = scan_test_definitions(
+            [
+                (path.relative_to(root).as_posix(), read_text(path))
+                for path in collect_test_files(root, config)
+            ]
+        )
+        covering: dict[tuple[str, str, str], dict[str, Any]] = {}
+        for record in definitions.values():
+            key = (
+                str(record.get("path") or ""),
+                str(record.get("class") or ""),
+                str(record.get("name") or ""),
+            )
+            if entry_value in (record.get("acs") or []):
+                covering[key] = record
+        if covering and not any(
+            entry_value in (record.get("marked_acs") or [])
+            for record in covering.values()
+        ):
+            payload["warnings"].append(
+                f"AC {entry_value} 仅由 legacy AC 字面量测试覆盖；"
+                "请改为 @ac(...) 装饰器"
+            )
     elif entry_type == "commit":
         base, _ = resolve_merge_base(root)
         if not base:
@@ -8676,6 +8803,8 @@ def command_trace(
             print(f"  {item['link']}: {item['value']}")
         for item in payload["missing"]:
             print(f"  missing {item['link']}: {item['detail']}")
+        for warning in payload["warnings"]:
+            print(f"  warning: {warning}")
     return 0 if payload["ok"] else 1
 
 

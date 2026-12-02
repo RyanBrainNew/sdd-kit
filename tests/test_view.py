@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from sdd.testing import ac
 
 try:
     from test_sdd import DESIGN_TEXT, SPEC_TEXT, TASKS_TEXT
@@ -140,8 +141,8 @@ class StatusTest(unittest.TestCase):
 
 
 class ViewRenderTests(ViewTestBase):
+    @ac("AC-001-1")
     def test_view_contains_all_sections(self):
-        # [AC-001-1]
         self.new_spec()
         self.approve()
         payload, _ = self.run_cli("view", "--spec", SPEC_ID)
@@ -154,8 +155,8 @@ class ViewRenderTests(ViewTestBase):
         self.assertIn("SPEC_READY", html)
         self.assertIn("l2-standard", html)
 
+    @ac("AC-001-2")
     def test_view_default_output_path(self):
-        # [AC-001-2]
         self.new_spec()
         payload, _ = self.run_cli("view", "--spec", SPEC_ID)
         expected = self.root / ".sdd" / "runtime" / "view" / f"{SPEC_ID}.html"
@@ -163,8 +164,8 @@ class ViewRenderTests(ViewTestBase):
         self.assertTrue(expected.is_file())
         self.assertGreater(payload["bytes"], 0)
 
+    @ac("AC-001-3")
     def test_view_empty_spec_renders_empty_states(self):
-        # [AC-001-3]
         self.new_spec()
         (self.root / "docs" / "specs" / SPEC_ID / "tasks.md").unlink()
         payload, _ = self.run_cli("view", "--spec", SPEC_ID)
@@ -175,8 +176,8 @@ class ViewRenderTests(ViewTestBase):
 
 
 class ViewReadOnlyTests(ViewTestBase):
+    @ac("AC-002-1")
     def test_view_does_not_change_audit_files(self):
-        # [AC-002-1]
         self.new_spec()
         self.approve()
         targets = [
@@ -193,8 +194,8 @@ class ViewReadOnlyTests(ViewTestBase):
 
 
 class ViewTimelineTests(ViewTestBase):
+    @ac("AC-002-2")
     def test_view_shows_rewind_event(self):
-        # [AC-002-2]
         self.new_spec()
         self.approve()
         self.implement_and_verify()
@@ -218,8 +219,8 @@ class ViewTimelineTests(ViewTestBase):
 
 
 class ViewBoundaryTests(ViewTestBase):
+    @ac("AC-003-1")
     def test_view_rejects_missing_spec_and_bad_out(self):
-        # [AC-003-1]
         payload, result = self.run_cli("view", "--spec", "SPEC-MISSING-001", expect=None)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(payload.get("ok", True))
@@ -231,8 +232,8 @@ class ViewBoundaryTests(ViewTestBase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(payload.get("ok", True))
 
+    @ac("AC-003-2")
     def test_view_escapes_html_and_has_no_script(self):
-        # [AC-003-2]
         self.new_spec(title="<script>alert(1)</script>")
         payload, _ = self.run_cli("view", "--spec", SPEC_ID)
         html = (self.root / payload["out"]).read_text(encoding="utf-8")
@@ -241,8 +242,8 @@ class ViewBoundaryTests(ViewTestBase):
         self.assertNotIn("<link", html.lower())
         self.assertNotIn("src=", html.lower())
 
+    @ac("AC-002-3")
     def test_view_does_not_import_state_machine_rules(self):
-        # [AC-002-3]
         source = (KIT_ROOT / "sdd" / "view.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
         imports = []
@@ -267,8 +268,8 @@ class ViewBoundaryTests(ViewTestBase):
 
 
 class ReleaseMetadataTests(unittest.TestCase):
+    @ac("AC-003-3")
     def test_view_release_metadata(self):
-        # [AC-003-3]
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(encoding="utf-8").strip()
         manifest = json.loads(
             (KIT_ROOT / "sdd" / "manifest.json").read_text(encoding="utf-8")

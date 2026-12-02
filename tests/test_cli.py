@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from sdd.testing import ac
 
 try:
     from test_sdd import DESIGN_TEXT, SPEC_TEXT, TASKS_TEXT, valid_v2_profile
@@ -413,8 +414,8 @@ class WorkflowCliTests(unittest.TestCase):
         )
         return path
 
+    @ac("AC-004-1")
     def test_workflow_validate_json(self):
-        # [AC-004-1]
         path = self.write_profile(valid_v2_profile())
         payload = self.run_cli(
             "workflow", "validate", "--file", str(path)
@@ -424,8 +425,8 @@ class WorkflowCliTests(unittest.TestCase):
         self.assertEqual(payload["version"], 1)
         self.assertRegex(payload["digest"], r"^[0-9a-f]{64}$")
 
+    @ac("AC-004-2")
     def test_workflow_validate_errors(self):
-        # [AC-004-2]
         missing = self.run_cli(
             "workflow",
             "validate",

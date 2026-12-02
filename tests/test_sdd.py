@@ -12,6 +12,7 @@ from unittest import mock
 
 from sdd.core import Workspace
 from sdd.scripts import sdd as engine
+from sdd.testing import ac
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -1037,8 +1038,9 @@ class StatusTest(unittest.TestCase):
         self.assertIn("独立审查", blocked.stderr)
         self.assertEqual(self.state()["state"], "IMPLEMENTING")
 
+    @ac("AC-002-5")
     def test_clarification_marker_blocks_approve(self):
-        """[AC-002-5] 澄清标记非零时阻断并报告定位。"""
+        """澄清标记非零时阻断并报告定位。"""
         self.new_spec()
         self.write(
             "docs/specs/SPEC-ORDER-001/spec.md",
@@ -1500,8 +1502,8 @@ class StatusTest(unittest.TestCase):
 
 
 class GateClassificationTests(SddFlowBase):
+    @ac("AC-002-1")
     def test_required_failure_blocks(self):
-        # [AC-002-1]
         self.new_spec()
         self.write(
             "docs/specs/SPEC-ORDER-001/spec.md",
@@ -1527,8 +1529,8 @@ class GateClassificationTests(SddFlowBase):
         self.assertIn("| G0-06 |", report)
         self.assertIn("| BLOCK |", report)
 
+    @ac("AC-002-2")
     def test_advisory_failure_warns(self):
-        # [AC-002-2]
         self.new_spec()
         spec_text = SPEC_TEXT
         self.write("docs/specs/SPEC-ORDER-001/spec.md", spec_text)
@@ -1569,8 +1571,8 @@ class GateClassificationTests(SddFlowBase):
         self.assertIn("| WARN |", report)
         self.assertIn("| 告警数 | 1 |", report)
 
+    @ac("AC-002-3")
     def test_redline_cannot_be_waived(self):
-        # [AC-002-3]
         self.new_spec()
         config = engine.load_config(self.root)
         directory = self.root / "docs/specs/SPEC-ORDER-001"
@@ -1597,8 +1599,8 @@ class GateClassificationTests(SddFlowBase):
             "block",
         )
 
+    @ac("AC-002-4")
     def test_gate_report_renders_warn_and_block(self):
-        # [AC-002-4]
         self.new_spec()
         config = engine.load_config(self.root)
         directory = self.root / "docs/specs/SPEC-ORDER-001"
@@ -1697,8 +1699,8 @@ class GateWaiverTests(SddFlowBase):
             engine.waiver_contexts(directory, "tasks"),
         )
 
+    @ac("AC-003-1")
     def test_waive_records_scope_and_approver(self):
-        # [AC-003-1]
         self.new_spec()
         result = self.waive()
         payload = json.loads(result.stdout)
@@ -1740,8 +1742,8 @@ class GateWaiverTests(SddFlowBase):
         self.assertEqual(event["event"], "waiver_created")
         self.assertEqual(event["waiver"]["check_id"], "G4-02")
 
+    @ac("AC-003-2")
     def test_active_waiver_downgrades_required_to_warn(self):
-        # [AC-003-2]
         self.new_spec()
         self.waive()
         rows = self.g4_rows()
@@ -1750,8 +1752,8 @@ class GateWaiverTests(SddFlowBase):
         self.assertTrue(row["waiver_id"])
         self.assertEqual(engine.gate_rows_errors(rows), [])
 
+    @ac("AC-003-3")
     def test_expired_or_changed_artifact_revalidates(self):
-        # [AC-003-3]
         self.new_spec()
         self.waive()
         state = self.state()
@@ -1782,8 +1784,8 @@ class GateWaiverTests(SddFlowBase):
         self.assertEqual(changed["result"], "block")
         self.assertEqual(len(self.state()["waivers"]), 1)
 
+    @ac("AC-003-4")
     def test_waive_rejects_invalid_check_or_human(self):
-        # [AC-003-4]
         self.new_spec()
         no_human = self.waive(expect=2, human=False)
         self.assertIn("--human", no_human.stderr)
@@ -1860,8 +1862,8 @@ class GateInboxMetricsTests(SddFlowBase):
             ),
         )
 
+    @ac("AC-004-1")
     def test_inbox_surfaces_gate_warnings(self):
-        # [AC-004-1]
         self.new_spec()
         self.write_gate_rows(
             SPEC_ID,
@@ -1900,8 +1902,8 @@ class GateInboxMetricsTests(SddFlowBase):
             warning_only["items"][0]["warnings"][0]["check_id"], "G4-02"
         )
 
+    @ac("AC-004-2")
     def test_metrics_group_by_check_id(self):
-        # [AC-004-2]
         self.new_spec()
         self.new_spec("SPEC-ORDER-002")
         self.write_gate_rows(
@@ -1970,8 +1972,8 @@ class GateInboxMetricsTests(SddFlowBase):
         self.assertEqual(aggregate["G4-02"]["waived"], 1)
         self.assertEqual(aggregate["G4-02"]["waiver_rate"], 0.5)
 
+    @ac("AC-004-3")
     def test_legacy_report_rows_are_compatible(self):
-        # [AC-004-3]
         self.new_spec()
         self.write_gate_rows(
             SPEC_ID,
@@ -1995,8 +1997,8 @@ class GateInboxMetricsTests(SddFlowBase):
 
 
 class GateBoundaryTests(SddFlowBase):
+    @ac("AC-005-1")
     def test_waive_is_cli_only_human_action(self):
-        # [AC-005-1]
         help_result = subprocess.run(
             [sys.executable, "-m", "sdd", "--help"],
             cwd=KIT_ROOT,
@@ -2052,8 +2054,8 @@ class GateBoundaryTests(SddFlowBase):
         self.assertNotIn("sdd_waive", server_source)
         self.assertNotIn("def waive(", service_source)
 
+    @ac("AC-005-2")
     def test_release_metadata_and_ci_contract(self):
-        # [AC-005-2]
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(
             encoding="utf-8"
         ).strip()
@@ -2097,8 +2099,8 @@ class GateBoundaryTests(SddFlowBase):
 
 
 class GateRegistryTests(SddFlowBase):
+    @ac("AC-001-1")
     def test_registry_covers_all_gates(self):
-        # [AC-001-1]
         self.assertEqual(engine.validate_check_registry(), [])
         ids = [str(item["id"]) for item in engine.CHECK_REGISTRY_ALL]
         self.assertEqual(len(ids), len(set(ids)))
@@ -2112,8 +2114,8 @@ class GateRegistryTests(SddFlowBase):
             self.assertIsInstance(item["waivable"], bool)
             self.assertIsInstance(item["redline"], bool)
 
+    @ac("AC-001-2")
     def test_invalid_registry_metadata_rejected(self):
-        # [AC-001-2]
         items = [dict(item) for item in engine.CHECK_REGISTRY_ALL]
         items[0]["trigger"] = "approve"
         items[1]["redline"] = "no"
@@ -2127,8 +2129,8 @@ class GateRegistryTests(SddFlowBase):
         self.assertIn("G9-01", rendered)
         self.assertIn("检查 ID 重复", rendered)
 
+    @ac("AC-001-3")
     def test_legacy_ids_and_reports_supported(self):
-        # [AC-001-3]
         ids = {str(item["id"]) for item in engine.CHECK_REGISTRY}
         for check_id in (
             "G0-01",
@@ -2153,8 +2155,8 @@ class GateRegistryTests(SddFlowBase):
 
 
 class CheckRegistryTests(SddFlowBase):
+    @ac("AC-003-4")
     def test_registry_ids_are_unique(self):
-        # [AC-003-4]
         self.assertEqual(engine.validate_check_registry(), [])
         ids = [str(item["id"]) for item in engine.CHECK_REGISTRY]
         self.assertEqual(len(ids), len(set(ids)))
@@ -2162,8 +2164,8 @@ class CheckRegistryTests(SddFlowBase):
             self.assertIn(item["gate"], engine.GATE_STAGES)
             self.assertIn(item["level"], {"required", "advisory"})
 
+    @ac("AC-003-1", "AC-003-2")
     def test_gate_reports_include_stable_ids(self):
-        # [AC-003-1] [AC-003-2]
         self.new_spec()
         self.approve_valid_spec()
         g0 = (
@@ -2180,8 +2182,8 @@ class CheckRegistryTests(SddFlowBase):
         self.assertNotIn("| G1-01 |", g0)
         self.assertNotIn("| G0-01 |", g1)
 
+    @ac("AC-003-3")
     def test_required_item_failure_blocks(self):
-        # [AC-003-3]
         self.new_spec()
         self.write(
             "docs/specs/SPEC-ORDER-001/spec.md",
@@ -2226,8 +2228,8 @@ class FeatTraceTests(SddFlowBase):
             self.root / "docs/specs/SPEC-ORDER-001/spec.md"
         ).read_text(encoding="utf-8")
 
+    @ac("AC-002-1", "AC-002-2")
     def test_feat_metadata_must_match_index(self):
-        # [AC-002-1] [AC-002-2] [AC-002-8]
         spec_text = self.prepare_feat_spec()
         self.assertEqual(
             engine.feat_identity_errors(
@@ -2252,8 +2254,8 @@ class FeatTraceTests(SddFlowBase):
         )
         self.assertTrue(any("缺少有效 FEAT ID" in error for error in errors))
 
+    @ac("AC-002-3")
     def test_duplicate_feat_is_blocked(self):
-        # [AC-002-3]
         spec_text = self.prepare_feat_spec()
         index = self.root / "docs" / "prd-index.md"
         text = index.read_text(encoding="utf-8")
@@ -2267,8 +2269,8 @@ class FeatTraceTests(SddFlowBase):
         )
         self.assertTrue(any("被多个 Spec 使用" in error for error in errors))
 
+    @ac("AC-002-4")
     def test_orphan_fr_ac_is_blocked(self):
-        # [AC-002-4]
         spec_text = self.prepare_feat_spec()
         index = self.root / "docs" / "prd-index.md"
         text = index.read_text(encoding="utf-8")
@@ -2283,8 +2285,8 @@ class FeatTraceTests(SddFlowBase):
         self.assertTrue(any("缺少 AC：AC-001-1" in error for error in errors))
         self.assertTrue(any("不存在的 AC：AC-001-2" in error for error in errors))
 
+    @ac("AC-002-5")
     def test_body_only_feat_is_not_registered(self):
-        # [AC-002-5] [AC-002-6]
         spec_text = self.prepare_feat_spec()
         index = self.root / "docs" / "prd-index.md"
         text = index.read_text(encoding="utf-8")
@@ -2297,7 +2299,6 @@ class FeatTraceTests(SddFlowBase):
         self.assertTrue(any("缺少当前 Spec 的 FEAT 映射表行" in error for error in errors))
 
     def test_merged_legacy_spec_skips_feat_mapping(self):
-        # [AC-002-7]
         self.new_spec()
         legacy_spec = SPEC_TEXT.replace("| FEAT ID | FEAT-001 |\n", "")
         legacy_state = dict(self.state())
@@ -2337,26 +2338,25 @@ class EvidenceTests(SddFlowBase):
             + VERIFY_TEXT.split("## 3. 结果", 1)[1]
         )
 
+    @ac("AC-005-1")
     def test_empty_commands_block_pr_ready(self):
-        # [AC-005-1]
         errors = self.check(VERIFY_TEXT)
         self.assertTrue(any("test_commands 为空" in error for error in errors))
 
+    @ac("AC-005-2")
     def test_success_evidence_passes(self):
-        # [AC-005-2]
         errors = self.check(
             VERIFY_TEXT, ["python -m unittest tests.test_status"]
         )
         self.assertEqual(errors, [])
 
     def test_nonzero_exit_blocks(self):
-        # [AC-005-8]
         text = VERIFY_TEXT.replace("Exit: `0`", "Exit: `1`")
         errors = self.check(text, ["python -m unittest tests.test_status"])
         self.assertTrue(any("退出码非 0" in error for error in errors))
 
+    @ac("AC-005-3")
     def test_pass_without_evidence_blocks(self):
-        # [AC-005-3]
         errors = self.check(
             self.plain_pass(), ["python -m unittest tests.test_status"]
         )
@@ -2365,7 +2365,6 @@ class EvidenceTests(SddFlowBase):
         )
 
     def test_merged_spec_skips_new_evidence_rules(self):
-        # [AC-005-9]
         errors = self.check(self.plain_pass(), [], "MERGED")
         self.assertEqual(errors, [])
 
@@ -2383,15 +2382,14 @@ class EvidenceTests(SddFlowBase):
         self.assertTrue(any("test_commands 为空" in error for error in errors))
 
     def test_unmerged_spec_cannot_use_legacy_escape(self):
-        # [AC-005-10]
         errors = self.check(self.plain_pass(), [], "PR_READY")
         self.assertTrue(any("test_commands 为空" in error for error in errors))
         self.assertTrue(
             any("缺少结构化命令证据" in error for error in errors)
         )
 
+    @ac("AC-005-2")
     def test_verify_records_structured_evidence(self):
-        # [AC-005-2]
         self.new_spec()
         self.approve_valid_spec()
         self.complete_design()
@@ -2510,8 +2508,8 @@ class TestCoverageTests(SddFlowBase):
             "        self.assertTrue(True)\n",
         )
 
+    @ac("AC-005-4")
     def test_task_test_name_must_exist(self):
-        # [AC-005-4]
         self.write_status_test()
         tasks = engine.parse_tasks(TASKS_TEXT)
         self.assertEqual(
@@ -2529,8 +2527,8 @@ class TestCoverageTests(SddFlowBase):
         )
         self.assertTrue(any("test_not_written" in error for error in errors))
 
+    @ac("AC-005-5")
     def test_bare_ac_tag_does_not_count(self):
-        # [AC-005-5]
         self.write("tests/test_bare.py", "# [AC-001-1]\n")
         errors = engine.check_test_coverage(
             self.root, self.config(), ["AC-001-1"]
@@ -2553,7 +2551,6 @@ class TestCoverageTests(SddFlowBase):
         )
 
     def test_medium_risk_requires_review(self):
-        # [AC-005-6]
         state = {"risk": "medium", "risk_labels": [], "history": []}
         errors = engine.check_verification(
             VERIFY_TEXT,
@@ -2577,7 +2574,6 @@ class TestCoverageTests(SddFlowBase):
         )
 
     def test_low_risk_flow_unchanged(self):
-        # [AC-005-7]
         state = {"risk": "low", "risk_labels": [], "history": []}
         workflow = self.workflow()
         self.assertEqual(
@@ -2614,8 +2610,8 @@ class ContextBundleTests(SddFlowBase):
         self.run_sdd("complete", "--spec", SPEC_ID, "--evidence", "开始实现")
         return self.next_action()
 
+    @ac("AC-004-1")
     def test_task_step_returns_all_fields(self):
-        # [AC-004-1]
         action = self.prepare_implementing()
         bundle = action["context_bundle"]
         self.assertEqual(
@@ -2684,8 +2680,8 @@ class ContextBundleTests(SddFlowBase):
         )
         self.assertEqual(action["prompt_file"], "sdd/prompts/task.md")
 
+    @ac("AC-004-2")
     def test_non_task_step_returns_empty_bundle(self):
-        # [AC-004-2]
         self.new_spec()
         action = self.next_action()
         bundle = action["context_bundle"]
@@ -2704,8 +2700,8 @@ class ContextBundleTests(SddFlowBase):
         self.assertEqual(action["action"], "write_spec")
         self.assertEqual(action["artifact"], "docs/specs/SPEC-ORDER-001/spec.md")
 
+    @ac("AC-004-3")
     def test_bundle_is_read_only(self):
-        # [AC-004-3]
         self.prepare_implementing()
         state_path = self.root / "docs/specs/SPEC-ORDER-001/state.json"
         events_path = self.root / "docs/specs/SPEC-ORDER-001/events.jsonl"
@@ -2716,8 +2712,8 @@ class ContextBundleTests(SddFlowBase):
         self.assertEqual(state_path.read_bytes(), state_before)
         self.assertEqual(events_path.read_bytes(), events_before)
 
+    @ac("AC-004-4")
     def test_allowed_paths_from_design_impact(self):
-        # [AC-004-4]
         design = DESIGN_TEXT.replace(
             "## 5. 系统架构",
             """## 4.1 影响范围
@@ -2759,8 +2755,8 @@ class ContextBundleTests(SddFlowBase):
         )
         self.assertEqual(bundle["allowed_paths"], [])
 
+    @ac("AC-004-5")
     def test_bundle_excludes_other_specs(self):
-        # [AC-004-5]
         self.write(
             "docs/specs/SPEC-OTHER-001/spec.md",
             SPEC_TEXT.replace("SPEC-ORDER-001", "SPEC-OTHER-001"),
@@ -2832,8 +2828,8 @@ def valid_v2_profile(name="l2-refactor"):
 
 
 class WorkflowProfileTests(SddFlowBase):
+    @ac("AC-001-1")
     def test_valid_v2_profile(self):
-        # [AC-001-1]
         preset = valid_v2_profile()
         self.assertEqual(
             engine.validate_workflow_preset(preset, "l2-refactor.json"), []
@@ -2854,8 +2850,8 @@ class WorkflowProfileTests(SddFlowBase):
                 engine.workflow_digest(loaded), engine.workflow_digest(preset)
             )
 
+    @ac("AC-001-2")
     def test_unknown_fields_report_paths(self):
-        # [AC-001-2]
         preset = valid_v2_profile()
         preset["unexpected"] = True
         preset["context_rules"]["bogus"] = []
@@ -2864,8 +2860,8 @@ class WorkflowProfileTests(SddFlowBase):
         self.assertIn("$.unexpected", rendered)
         self.assertIn("context_rules.bogus", rendered)
 
+    @ac("AC-001-3")
     def test_schema1_snapshot_unchanged(self):
-        # [AC-001-3]
         self.assertEqual(engine.WORKFLOW_SCHEMA, 1)
         for name in ("l2-standard", "l2-hotfix", "l2-strict"):
             preset = json.loads(
@@ -2890,8 +2886,8 @@ class WorkflowProfileTests(SddFlowBase):
             engine.validate_workflow_preset(standard, "l2-standard.json"), []
         )
 
+    @ac("AC-005-1")
     def test_l2_refactor_flow(self):
-        # [AC-005-1]
         self.new_spec(workflow="l2-refactor")
         state = self.state()
         self.assertEqual(state["workflow"]["name"], "l2-refactor")
@@ -2913,8 +2909,8 @@ class WorkflowProfileTests(SddFlowBase):
         self.finish_verification()
         self.assertEqual(self.state()["state"], "PR_READY")
 
+    @ac("AC-005-2")
     def test_old_specs_stay_stable(self):
-        # [AC-005-2]
         for spec in ("SPEC-DEVTOOLS-002", "SPEC-REQ-001"):
             directory = KIT_ROOT / "docs" / "specs" / spec
             state = json.loads(
@@ -2955,8 +2951,8 @@ class WorkflowStageTests(SddFlowBase):
         ]
         return preset
 
+    @ac("AC-002-1")
     def test_skip_design_stage(self):
-        # [AC-002-1]
         self.write_profile(self.skip_design_profile())
         self.new_spec(workflow="l2-skip-design")
         self.approve_valid_spec()
@@ -2976,8 +2972,8 @@ class WorkflowStageTests(SddFlowBase):
             (self.root / "sdd/reports/SPEC-ORDER-001/gate3-report.md").is_file()
         )
 
+    @ac("AC-002-2")
     def test_gate_or_checkpoint_conflict_rejected(self):
-        # [AC-002-2]
         dropped_gate = valid_v2_profile()
         dropped_gate["required_gates"]["TASKS_READY"] = [
             gate
@@ -3011,8 +3007,8 @@ class WorkflowStageTests(SddFlowBase):
         self.assertIn("approve_spec", rendered)
         self.assertIn("SPEC_READY", rendered)
 
+    @ac("AC-002-3")
     def test_invalid_stage_order_rejected(self):
-        # [AC-002-3]
         duplicate = valid_v2_profile()
         duplicate["stages"] = list(engine.STAGE_ORDER) + ["DESIGN_READY"]
         rendered = "\n".join(
@@ -3060,8 +3056,8 @@ class WorkflowRuntimeTests(SddFlowBase):
             encoding="utf-8",
         )
 
+    @ac("AC-003-1")
     def test_gate_checks_filter_advisory(self):
-        # [AC-003-1]
         self.new_spec()
         self.write("docs/specs/SPEC-ORDER-001/spec.md", SPEC_TEXT)
         config = engine.load_config(self.root)
@@ -3093,8 +3089,8 @@ class WorkflowRuntimeTests(SddFlowBase):
         self.assertIn("缺少 required 检查", rendered)
         self.assertIn("G0-02", rendered)
 
+    @ac("AC-003-2")
     def test_extra_human_checkpoint(self):
-        # [AC-003-2]
         preset = valid_v2_profile("l2-human-g3")
         preset["gates"]["G3"] = "human"
         preset["human_checkpoints"].append(
@@ -3121,8 +3117,8 @@ class WorkflowRuntimeTests(SddFlowBase):
         self.assertEqual(checkpoint["type"], "manual_gate")
         self.assertEqual(checkpoint["gate"], "G3")
 
+    @ac("AC-003-3")
     def test_risk_and_context_rules(self):
-        # [AC-003-3]
         config = {"risk_stop": ["security"]}
         preset = valid_v2_profile()
         self.assertEqual(
@@ -3172,8 +3168,8 @@ class ArtifactHashTests(unittest.TestCase):
         path.write_bytes(text.replace("\n", newline).encode("utf-8"))
         return path
 
+    @ac("AC-001-1")
     def test_text_hash_is_line_ending_stable(self):
-        # [AC-001-1]
         text = "# title\n\ncontent\n"
         lf_path = self.write_artifact("lf.md", text, "\n")
         crlf_path = self.write_artifact("crlf.md", text, "\r\n")
@@ -3182,16 +3178,16 @@ class ArtifactHashTests(unittest.TestCase):
             engine.artifact_sha256(crlf_path),
         )
 
+    @ac("AC-001-2")
     def test_check_ignores_line_ending_only_change(self):
-        # [AC-001-2]
         text = "# title\n\ncontent\n"
         lf_path = self.write_artifact("lf.md", text, "\n")
         crlf_path = self.write_artifact("crlf.md", text, "\r\n")
         expected = engine.artifact_sha256(crlf_path)
         self.assertTrue(engine.artifact_hash_matches(lf_path, expected))
 
+    @ac("AC-001-3")
     def test_check_rejects_text_change(self):
-        # [AC-001-3]
         original = self.write_artifact(
             "original.md", "# title\n\noriginal\n", "\r\n"
         )
@@ -3201,16 +3197,16 @@ class ArtifactHashTests(unittest.TestCase):
         expected = engine.artifact_sha256(original)
         self.assertFalse(engine.artifact_hash_matches(changed, expected))
 
+    @ac("AC-002-1")
     def test_check_accepts_legacy_crlf_hash(self):
-        # [AC-002-1]
         text = "# title\n\ncontent\n"
         crlf_path = self.write_artifact("crlf.md", text, "\r\n")
         lf_path = self.write_artifact("lf.md", text, "\n")
         legacy_expected = hashlib.sha256(crlf_path.read_bytes()).hexdigest()
         self.assertTrue(engine.artifact_hash_matches(lf_path, legacy_expected))
 
+    @ac("AC-002-2")
     def test_check_rejects_content_change_with_legacy_hash(self):
-        # [AC-002-2]
         original = self.write_artifact(
             "legacy-original.md", "# title\n\noriginal\n", "\r\n"
         )
@@ -3220,8 +3216,8 @@ class ArtifactHashTests(unittest.TestCase):
         legacy_expected = hashlib.sha256(original.read_bytes()).hexdigest()
         self.assertFalse(engine.artifact_hash_matches(changed, legacy_expected))
 
+    @ac("AC-002-3")
     def test_new_gate_hash_uses_lf(self):
-        # [AC-002-3]
         text = "# title\n\ncontent\n"
         crlf_path = self.write_artifact("gate-crlf.md", text, "\r\n")
         relative, digest, _ = engine.artifact_digest(

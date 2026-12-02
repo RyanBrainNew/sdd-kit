@@ -12,6 +12,7 @@ except ImportError:  # pragma: no cover - unittest discover
 
 from sdd.core import Workspace
 from sdd.scripts import sdd as engine
+from sdd.testing import ac
 
 
 class GitFlowBase(SddFlowBase):
@@ -67,8 +68,9 @@ class CommitAuditTests(GitFlowBase):
         self.git("branch", "main")
         self.git("checkout", "-b", "feature")
 
+    @ac("AC-001-1", "AC-001-2", "AC-002-1")
     def test_early_bad_commit_is_found(self):
-        """[AC-001-1] [AC-001-2] [AC-002-1] 中间坏 commit 仍被发现。"""
+        """中间坏 commit 仍被发现。"""
         bad_sha = ""
         for index in range(25):
             trailers = ["Spec-Id: SPEC-ORDER-001"]
@@ -84,8 +86,9 @@ class CommitAuditTests(GitFlowBase):
         self.assertIn("Task-Id", joined)
         self.assertIn(bad_sha[:7], joined)
 
+    @ac("AC-002-2")
     def test_docs_commit_with_task_id_blocks(self):
-        """[AC-002-2] 文档 commit 带 Task-Id 时阻断。"""
+        """文档 commit 带 Task-Id 时阻断。"""
         self.commit(
             "%srdcloud-553377 docs(spec): bad docs commit",
             ["Spec-Id: SPEC-ORDER-001", "Task-Id: T-001"],
@@ -93,8 +96,9 @@ class CommitAuditTests(GitFlowBase):
         errors = engine.check_git(self.root, SPEC_ID, "IMPLEMENTING")
         self.assertTrue(any("文档 Commit" in item or "docs" in item for item in errors))
 
+    @ac("AC-001-3")
     def test_missing_merge_base_reports_error(self):
-        """[AC-001-3] 没有主干分支时明确报错。"""
+        """没有主干分支时明确报错。"""
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             self.git("init", "-q", str(root))
@@ -117,8 +121,9 @@ class CommitAuditTests(GitFlowBase):
             errors = engine.check_git(root, SPEC_ID, "IMPLEMENTING")
             self.assertTrue(any("merge-base" in item for item in errors))
 
+    @ac("AC-001-3")
     def test_merge_commit_is_skipped(self):
-        """[AC-001-3] merge commit 不要求 trailer。"""
+        """merge commit 不要求 trailer。"""
         self.git("checkout", "-b", "side")
         self.commit(
             "%srdcloud-553377 feat(core): side change",
@@ -197,8 +202,9 @@ class StatusTest(unittest.TestCase):
         self.assertTrue(payload["evidence"]["records"])
         self.assertEqual(payload["missing"], [])
 
+    @ac("AC-003-1", "AC-003-2", "AC-003-3")
     def test_trace_by_test_ac_and_commit(self):
-        """[AC-003-1] [AC-003-2] [AC-003-3] trace 三入口输出完整链路。"""
+        """trace 三入口输出完整链路。"""
         by_test = self.json_command(
             "trace",
             "--test",
@@ -215,8 +221,9 @@ class StatusTest(unittest.TestCase):
         )
         self.assert_complete(by_commit)
 
+    @ac("AC-003-4")
     def test_trace_reports_missing_link(self):
-        """[AC-003-4] 断链输出 missing。"""
+        """断链输出 missing。"""
         payload = self.json_command(
             "trace", "--ac", "AC-999-1", "--json", expect=1
         )
@@ -224,8 +231,9 @@ class StatusTest(unittest.TestCase):
         self.assertTrue(payload["missing"])
         self.assertIn("AC-999-1", json.dumps(payload["missing"]))
 
+    @ac("AC-003-5")
     def test_trace_is_read_only(self):
-        """[AC-003-5] trace 不修改任何工件。"""
+        """trace 不修改任何工件。"""
         paths = [
             self.root / "docs/specs/SPEC-ORDER-001/state.json",
             self.root / "docs/specs/SPEC-ORDER-001/events.jsonl",
@@ -244,8 +252,9 @@ class StatusTest(unittest.TestCase):
         }
         self.assertEqual(before, after)
 
+    @ac("AC-003-4")
     def test_trace_unknown_test_selector_reports_missing(self):
-        """[AC-003-4] 不存在的测试选择器进入 missing。"""
+        """不存在的测试选择器进入 missing。"""
         payload = self.json_command(
             "trace",
             "--test",
@@ -256,10 +265,52 @@ class StatusTest(unittest.TestCase):
         self.assertFalse(payload["ok"])
         self.assertIn("不存在", json.dumps(payload["missing"], ensure_ascii=False))
 
+    @ac("AC-003-1")
+    def test_trace_warns_when_falling_back_to_legacy_literal(self):
+        by_test = self.json_command(
+            "trace",
+            "--test",
+            "tests.test_status.StatusTest#test_cancel_pending_order",
+            "--json",
+        )
+        self.assertTrue(
+            any("legacy" in item for item in by_test["warnings"]),
+            by_test["warnings"],
+        )
+        by_ac = self.json_command("trace", "--ac", "AC-001-1", "--json")
+        self.assertTrue(
+            any("legacy" in item for item in by_ac["warnings"]),
+            by_ac["warnings"],
+        )
+
+    @ac("AC-003-1")
+    def test_trace_prefers_decorator_marker(self):
+        self.write(
+            "tests/test_status.py",
+            """import unittest
+from sdd.testing import ac
+
+
+class StatusTest(unittest.TestCase):
+    @ac("AC-001-1")
+    def test_cancel_pending_order(self):
+        self.assertTrue(True)
+""",
+        )
+        payload = self.json_command(
+            "trace",
+            "--test",
+            "tests.test_status.StatusTest#test_cancel_pending_order",
+            "--json",
+        )
+        self.assertIn("AC-001-1", payload["acs"])
+        self.assertEqual(payload["warnings"], [])
+
 
 class PrdIndexPlacementTests(GitFlowBase):
+    @ac("AC-004-2")
     def test_new_spec_row_goes_into_main_table(self):
-        """[AC-004-2] 新 Spec 行必须落在主表而不是 FEAT 映射后。"""
+        """新 Spec 行必须落在主表而不是 FEAT 映射后。"""
         text = (
             "# PRD 追溯索引\n\n"
             "- source: workitem\n"

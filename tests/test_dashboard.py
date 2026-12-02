@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from sdd.testing import ac
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -168,8 +169,8 @@ class DashboardTestBase(unittest.TestCase):
 
 
 class DashboardDataTests(DashboardTestBase):
+    @ac("AC-001-1")
     def test_json_groups_and_summary_match_existing_sources(self):
-        # [AC-001-1]
         self.mixed_fixture()
         dashboard = self.run_json("dashboard", "--json")
         board = self.run_json("board", "--json")
@@ -225,8 +226,8 @@ class DashboardDataTests(DashboardTestBase):
         second.pop("generated_at")
         self.assertEqual(dashboard, second)
 
+    @ac("AC-001-2")
     def test_empty_terminal_is_clear_and_has_no_ansi(self):
-        # [AC-001-2]
         result = self.run_cli("dashboard", "--no-color")
         self.assertIn("Specs            0 total", result.stdout)
         self.assertIn("No Specs", result.stdout)
@@ -236,8 +237,8 @@ class DashboardDataTests(DashboardTestBase):
         piped = self.run_cli("dashboard")
         self.assertNotIn("\x1b[", piped.stdout)
 
+    @ac("AC-001-3")
     def test_since_is_forwarded_to_metrics(self):
-        # [AC-001-3]
         metrics = {
             "ok": True,
             "kind": "metrics",
@@ -272,8 +273,8 @@ class DashboardDataTests(DashboardTestBase):
         )
         self.assertIn("--since", invalid.stdout)
 
+    @ac("AC-002-1")
     def test_corrupt_spec_is_skipped_with_warning(self):
-        # [AC-002-1]
         self.write_spec("SPEC-ORDER-001", "DRAFT", "正常草稿")
         self.write_spec("SPEC-ORDER-002", "MERGED", "已合并")
         broken = self.root / "docs" / "specs" / "SPEC-BROKEN-001"
@@ -295,8 +296,8 @@ class DashboardDataTests(DashboardTestBase):
         )
         self.assertTrue(dashboard["gate_health"]["available"])
 
+    @ac("AC-002-2")
     def test_dashboard_does_not_import_state_machine_rules(self):
-        # [AC-002-2]
         source = (KIT_ROOT / "sdd" / "dashboard.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
         imports = []
@@ -310,8 +311,8 @@ class DashboardDataTests(DashboardTestBase):
 
 
 class DashboardHtmlTests(DashboardTestBase):
+    @ac("AC-003-1")
     def test_html_is_offline_escaped_and_detail_links_exist(self):
-        # [AC-003-1]
         self.mixed_fixture()
         self.run_cli("dashboard", "--html")
         out = self.root / ".sdd" / "runtime" / "dashboard" / "index.html"
@@ -346,8 +347,8 @@ class DashboardHtmlTests(DashboardTestBase):
             )
             target.relative_to(self.root.resolve())
 
+    @ac("AC-003-2")
     def test_out_no_detail_and_open(self):
-        # [AC-003-2]
         self.write_spec("SPEC-ORDER-001", "DRAFT", "订单")
         result = self.run_cli(
             "dashboard",
@@ -375,8 +376,8 @@ class DashboardHtmlTests(DashboardTestBase):
         self.assertTrue(opener.call_args.args[0].startswith("file:"))
         self.assertTrue(payload["html"]["opened"])
 
+    @ac("AC-003-3")
     def test_bad_output_paths_and_json_conflict(self):
-        # [AC-003-3]
         self.write_spec("SPEC-ORDER-001", "DRAFT", "订单")
         outside = self.run_cli(
             "dashboard",
@@ -401,8 +402,8 @@ class DashboardHtmlTests(DashboardTestBase):
         )
         self.assertIn("--json", conflict.stdout)
 
+    @ac("AC-003-4")
     def test_custom_out_places_details_in_sibling_view(self):
-        # [AC-003-4]
         self.write_spec("SPEC-ORDER-001", "DRAFT", "订单")
         self.run_cli(
             "dashboard",
@@ -419,8 +420,8 @@ class DashboardHtmlTests(DashboardTestBase):
 
 
 class DashboardReadOnlyTests(DashboardTestBase):
+    @ac("AC-004-1")
     def test_dashboard_does_not_change_audit_artifacts(self):
-        # [AC-004-1]
         self.mixed_fixture()
         targets = sorted(
             path
@@ -444,8 +445,8 @@ class DashboardReadOnlyTests(DashboardTestBase):
 
 
 class DashboardReleaseMetadataTests(unittest.TestCase):
+    @ac("AC-004-2")
     def test_dashboard_release_metadata_and_docs(self):
-        # [AC-004-2]
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(encoding="utf-8").strip()
         manifest = json.loads(
             (KIT_ROOT / "sdd" / "manifest.json").read_text(encoding="utf-8")
