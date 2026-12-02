@@ -40,3 +40,130 @@ jobs:
         run: python -m pip install "bandit==1.9.4"
       - name: Static security scan (high severity)
         run: bandit -c bandit.yaml -r sdd -lll
+
+  install-windows:
+    name: install.ps1 smoke (windows)
+    runs-on: windows-latest
+    timeout-minutes: 5
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install sdd-kit from local source (offline)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installDir = Join-Path $env:RUNNER_TEMP 'sdd-kit'
+          $installer = Join-Path $env:GITHUB_WORKSPACE 'install.ps1'
+          $output = & pwsh -NoProfile -ExecutionPolicy Bypass -File $installer `
+            -SourcePath $env:GITHUB_WORKSPACE `
+            -InstallDir $installDir `
+            -NoPath *>&1
+          $code = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) { throw "install.ps1 exited with $code" }
+          $text = $output -join "`n"
+          if ($text -notmatch 'Using local source') {
+            throw 'installer did not use -SourcePath'
+          }
+          if ($text -match 'Downloading https?://') {
+            throw 'offline install unexpectedly attempted a network download'
+          }
+          $shim = Join-Path $installDir 'bin\sdd.cmd'
+          if (-not (Test-Path -LiteralPath $shim)) {
+            throw "missing installed shim: $shim"
+          }
+          Write-Host "Installed shim: $shim"
+
+      - name: Assert installed sdd.cmd --version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdd = Join-Path $env:RUNNER_TEMP 'sdd-kit\bin\sdd.cmd'
+          $version = (& $sdd --version).Trim()
+          $code = $LASTEXITCODE
+          Write-Host "sdd --version: $version"
+          if ($code -ne 0) { throw "sdd --version exited with $code" }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "unexpected version output: $version"
+          }
+
+      - name: Create fresh git repository
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = Join-Path $env:RUNNER_TEMP 'repo'
+          New-Item -ItemType Directory -Path $repo -Force | Out-Null
+          git -C $repo init --quiet
+          if ($LASTEXITCODE -ne 0) { throw 'git init failed' }
+          if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) {
+            throw "git repository was not created: $repo"
+          }
+
+      - name: sdd init --dry-run
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdd = Join-Path $env:RUNNER_TEMP 'sdd-kit\bin\sdd.cmd'
+          $output = & $sdd init --dry-run *>&1
+          $code = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) { throw "sdd init --dry-run exited with $code" }
+          if (($output -join "`n") -notmatch 'init install') {
+            throw 'dry-run output did not contain "init install"'
+          }
+          if (Test-Path -LiteralPath 'sdd/config.json') {
+            throw 'dry-run wrote sdd/config.json'
+          }
+
+      - name: sdd init
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdd = Join-Path $env:RUNNER_TEMP 'sdd-kit\bin\sdd.cmd'
+          $output = & $sdd init *>&1
+          $code = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) { throw "sdd init exited with $code" }
+          $configPath = Join-Path (Get-Location) 'sdd/config.json'
+          if (-not (Test-Path -LiteralPath $configPath)) {
+            throw "sdd init did not create $configPath"
+          }
+          $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+          if (-not $config.project) {
+            throw 'sdd/config.json has no project field'
+          }
+          Write-Host "Initialized project: $($config.project)"
+
+      - name: sdd doctor --json
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          $ErrorActionPreference = 'Continue'
+          if (Get-Variable PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $false
+          }
+          $sdd = Join-Path $env:RUNNER_TEMP 'sdd-kit\bin\sdd.cmd'
+          $output = & $sdd doctor --json
+          $code = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($code -notin @(0, 1)) {
+            throw "sdd doctor exited with unexpected code $code"
+          }
+          $doctor = ($output -join "`n") | ConvertFrom-Json
+          if ($doctor.kind -ne 'doctor') {
+            throw "unexpected doctor payload kind: $($doctor.kind)"
+          }
+          if ($null -eq $doctor.checks) {
+            throw 'doctor payload has no checks'
+          }
+          Write-Host (
+            "doctor executed: ok={0} errors={1} warnings={2} checks={3}" -f
+              $doctor.ok, $doctor.errors, $doctor.warnings, @($doctor.checks).Count
+          )
+          exit 0
