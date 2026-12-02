@@ -3331,5 +3331,253 @@ class CommitMessageModeTests(SddFlowBase):
         )
 
 
+class ReportEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.config = {"test_globs": ["tests/*.py"], "exclude_dirs": []}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def write(self, relative, text):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def spec_dir(self, spec_id):
+        return self.root / "docs" / "specs" / spec_id
+
+    def write_spec(
+        self,
+        spec_id="SPEC-ORDER-001",
+        title="订单取消",
+        second_ac=True,
+    ):
+        directory = self.spec_dir(spec_id)
+        directory.mkdir(parents=True, exist_ok=True)
+        acs = "- AC-001-1：给定待支付订单，取消后状态变为已取消。\n"
+        if second_ac:
+            acs += "- AC-002-1：已支付订单取消时返回业务错误。\n"
+        self.write(
+            f"docs/specs/{spec_id}/spec.md",
+            f"""# {title}规格说明书
+
+## 2. 范围声明
+
+- In-Scope：支持取消待支付订单。
+- Out-of-Scope：不处理已支付订单退款。
+
+## 4. 功能需求与验收条件
+
+### FR-001 取消订单
+
+{acs}""",
+        )
+        self.write(
+            f"docs/specs/{spec_id}/design.md",
+            """# 设计
+
+## 方案概述
+
+- 在 OrderService 增加状态与归属校验。
+
+## 关键决策
+
+- 校验放在服务层，Controller 只做参数转换。
+
+## 依赖与风险
+
+- 风险：旧客户端可能缺少取消原因字段。
+
+## 回滚方案
+
+- 回退本次提交，恢复原取消路径。
+""",
+        )
+        self.write(
+            f"docs/specs/{spec_id}/tasks.md",
+            """# 任务
+
+| Task ID | 任务描述 | 关联FR/AC | 依赖Task | 并行标识 | 验收标准 | 单元测试类/方法 | 单Task测试命令 | 状态 | Commit SHA |
+|---|---|---|---|---|---|---|---|---|---|
+| T-001 | 实现取消状态校验 | AC-001-1；AC-002-1 | None | S | 两个 AC 均有测试 | tests.test_order.OrderTest#test_cancel | python -m unittest tests.test_order | Done | abc1234 |
+""",
+        )
+        return directory
+
+    def write_evidence(self, spec_id="SPEC-ORDER-001"):
+        record = {
+            "schema": 1,
+            "spec": spec_id,
+            "command": "python -m unittest tests.test_order",
+            "cwd": str(self.root),
+            "started_at": "2026-12-02T10:00:00+08:00",
+            "finished_at": "2026-12-02T10:00:02+08:00",
+            "exit_code": 0,
+            "duration_ms": 2000,
+            "output_sha256": "abc",
+            "output_excerpt": "OK",
+            "artifact_hashes": {},
+            "run_id": "run-1",
+            "timed_out": False,
+        }
+        self.write(
+            f"docs/specs/{spec_id}/verification-evidence.jsonl",
+            json.dumps(record, ensure_ascii=False) + "\n",
+        )
+
+    def test_report_has_evidence_disciplined_sections(self):
+        directory = self.write_spec()
+        self.write(
+            "docs/specs/SPEC-ORDER-001/verification.md",
+            """# 验证
+
+## 5. AC 覆盖
+
+| AC | 测试/证据 | 结果 |
+|---|---|---|
+| AC-001-1 | tests/test_order.py | PASS |
+| AC-002-1 | tests/test_order.py | PASS |
+""",
+        )
+        self.write_evidence()
+        self.write(
+            "tests/test_order.py",
+            """import unittest
+
+
+class OrderTest(unittest.TestCase):
+    def test_cancel(self):
+        # [AC-001-1]
+        self.assertTrue(True)
+
+    def test_reject_paid(self):
+        # [AC-002-1]
+        self.assertTrue(True)
+""",
+        )
+
+        state = {
+            "spec_id": "SPEC-ORDER-001",
+            "title": "订单取消",
+            "work_item": "srdcloud-553377",
+            "issue": "https://example.invalid/item/553377",
+        }
+        path = engine.write_report(self.root, directory, state, self.config)
+        body = path.read_text(encoding="utf-8")
+
+        for heading in (
+            "## Context",
+            "## Implementation",
+            "## Testing",
+            "## How to Verify",
+            "Spec 文件",
+            "Spec Item 列表",
+            "AC 验证清单",
+            "变更说明",
+        ):
+            self.assertIn(heading, body)
+        self.assertIn("AC-001-1", body)
+        self.assertIn("AC-002-1", body)
+        self.assertIn("tests/test_order.py::OrderTest.test_cancel", body)
+        self.assertIn("python -m unittest tests.test_order", body)
+        self.assertIn("verification-evidence.jsonl", body)
+        self.assertEqual(engine.check_pr_body(body, "SPEC-ORDER-001"), [])
+
+    def test_report_marks_missing_verification_as_insufficient(self):
+        directory = self.write_spec(second_ac=False)
+        self.write(
+            "docs/specs/SPEC-ORDER-001/design.md",
+            """# 设计
+
+## 方案概述
+
+- 采用 TDD 开发，已达到 fully covered。
+- 在 OrderService 增加状态校验。
+
+## 关键决策
+
+- 校验放在服务层。
+""",
+        )
+        self.write(
+            "docs/specs/SPEC-ORDER-001/verification.md",
+            """# 验证
+
+## 2. 命令
+
+- Command: `python -m unittest tests.test_order`
+- Exit: `0`
+
+## 5. AC 覆盖
+
+| AC | 测试/证据 | 结果 |
+|---|---|---|
+| AC-001-1 | tests/test_order.py | PASS |
+""",
+        )
+        state = {
+            "spec_id": "SPEC-ORDER-001",
+            "title": "订单取消",
+            "work_item": "srdcloud-553377",
+            "issue": "https://example.invalid/item/553377",
+        }
+        body = engine.write_report(
+            self.root, directory, state, self.config
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("信息不足", body)
+        self.assertIn("未验证", body)
+        self.assertIn("AC-001-1", body)
+        self.assertIn("verification-evidence.jsonl", body)
+        self.assertNotIn("TDD", body)
+        self.assertNotIn("fully covered", body)
+        self.assertNotIn("覆盖率", body)
+        self.assertEqual(engine.check_pr_body(body, "SPEC-ORDER-001"), [])
+
+    def test_report_renders_multiple_specs(self):
+        first = self.write_spec("SPEC-ALPHA-001", "取消订单", second_ac=False)
+        second = self.write_spec("SPEC-BETA-001", "支付校验", second_ac=True)
+        contexts = [
+            engine.build_report_context(
+                self.root,
+                first,
+                {"spec_id": "SPEC-ALPHA-001", "title": "取消订单"},
+                self.config,
+            ),
+            engine.build_report_context(
+                self.root,
+                second,
+                {"spec_id": "SPEC-BETA-001", "title": "支付校验"},
+                self.config,
+            ),
+        ]
+        body = engine.render_pr_body(contexts)
+
+        for spec_id in ("SPEC-ALPHA-001", "SPEC-BETA-001"):
+            self.assertIn(spec_id, body)
+            self.assertEqual(engine.check_pr_body(body, spec_id), [])
+        for heading in ("## Context", "## Implementation", "## Testing", "## How to Verify"):
+            self.assertIn(heading, body)
+        self.assertIn("AC-001-1", body)
+        self.assertIn("AC-002-1", body)
+
+    def test_report_marks_missing_spec_as_insufficient(self):
+        directory = self.spec_dir("SPEC-EMPTY-001")
+        directory.mkdir(parents=True)
+        state = {"spec_id": "SPEC-EMPTY-001", "title": "空 Spec"}
+        body = engine.write_report(
+            self.root, directory, state, self.config
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("信息不足", body)
+        self.assertIn("未验证", body)
+        self.assertIn("SPEC-EMPTY-001", body)
+        for heading in ("## Context", "## Implementation", "## Testing", "## How to Verify"):
+            self.assertIn(heading, body)
+        self.assertEqual(engine.check_pr_body(body, "SPEC-EMPTY-001"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

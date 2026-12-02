@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.14.0。
+> 文中文件路径默认相对仓库根目录。当前版本 0.14.1。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.14.0`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.14.1`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -433,10 +433,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.14.0`、`git push origin v0.14.0`。
+2. 提交后打 tag 并推送：`git tag v0.14.1`、`git push origin v0.14.1`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.14.0 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.14.1 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -698,6 +698,19 @@ python -m sdd report --spec SPEC-ORDER-001 --json
 ```
 
 `report` 写 `PR_BODY.md`。此时状态仍在 `PR_READY`，Agent 停下来等人工确认交付。
+
+正文固定为四段：`Context`、`Implementation`、`Testing`、`How to Verify`。
+生成口径如下：
+
+- `Context` 只列 `spec.md` 的 Spec ID、Issue、范围、Spec 文件、AC/FR 和 `tasks.md` 的任务；
+- `Implementation` 只转录 `design.md` 与 `spec.md` 的已有章节，缺失时写“信息不足”，不补推测；
+- `Testing` 只采信 `verification-evidence.jsonl` 的命令、退出码、耗时和执行目录；
+  `verification.md` 的文字声明不替代执行证据；
+- `How to Verify` 给出已成功执行过的命令和逐条 AC 的测试定位，缺测试或证据时写“未验证”；
+- 无 Spec、无 AC、无测试或无证据时保留对应小节并显式声明缺口；不写性能、稳定性、
+  覆盖率或 TDD 这类没有执行证据的定性结论。
+
+`PR_BODY.md` 仍保留 T-02 需要的 Spec 文件列表、Spec Item 列表和 AC 验证清单。
 
 ### 6.8 人确认交付，随后创建 PR
 
@@ -1184,7 +1197,7 @@ GitLab 模板在 `sdd/ci/gitlab-ci.yml`，同样三步。
 - 测试文件是否带 AC 标记；
 - `verification.md` 是否覆盖全部 AC；
 - G0–G5 报告是否齐备且没有失败项；
-- `PR_BODY.md` 是否包含 MR 四要素；
+- `PR_BODY.md` 是否包含四段结构、Spec 文件、Spec Item 和 AC 验证清单；
 - 最近提交是否带 `Spec-Id` trailer。
 
 这些检查不替代项目原有 test/build/security scan，原有 CI job 保持不动。

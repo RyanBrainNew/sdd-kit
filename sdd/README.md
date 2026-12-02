@@ -250,7 +250,8 @@ Spec 确认时看：
 
 PR 审核时看：
 
-- `PR_BODY.md` 四要素是否齐全；
+- `PR_BODY.md` 是否含 `Context` / `Implementation` / `Testing` / `How to Verify`，
+  以及 Spec 文件、Spec Item 和 AC 验证清单；
 - 每条 AC 是否有测试或证据；
 - `verification-evidence.jsonl` 的命令、退出码和输出哈希是否真实；
 - 中高风险变更是否有独立 Review，阻断 finding 是否已关闭；
