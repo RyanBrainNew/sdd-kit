@@ -665,6 +665,15 @@ def _basename(path: str) -> str:
     return path.rsplit("/", 1)[-1]
 
 
+NODE_SCRIPT_PRIORITY = ("test", "typecheck", "lint", "build")
+
+
+def _node_script_command(runner: str, script: str) -> str:
+    if script == "test":
+        return f"{runner} test"
+    return f"{runner} run {script}"
+
+
 def _package_name_from_python(data: dict[str, Any]) -> str | None:
     project = data.get("project")
     if isinstance(project, dict) and isinstance(project.get("name"), str):
@@ -890,9 +899,9 @@ def _detect_node(
         path
         for path in files
         if _basename(path) == "package.json"
-        and (
-            "/" not in path
-            or re.match(r"^(packages|apps|services)/[^/]+/package\.json$", path)
+        and not any(
+            part.lower() in EXCLUDED_DIRS
+            for part in PurePosixPath(path).parts[:-1]
         )
     ]
     configs = [
@@ -927,10 +936,23 @@ def _detect_node(
                 dependencies.update(str(item).lower() for item in values)
         scripts = data.get("scripts")
         if isinstance(scripts, dict):
-            if isinstance(scripts.get("test"), str):
+            available = [
+                name
+                for name in NODE_SCRIPT_PRIORITY
+                if isinstance(scripts.get(name), str)
+            ]
+            for script in available:
+                if script in {"lint", "build"}:
+                    _merge_command(
+                        commands[script],
+                        _node_script_command(runner, script),
+                        [relative],
+                        "high",
+                    )
+            if "test" in available:
                 _merge_command(
                     commands["test"],
-                    f"{runner} test",
+                    _node_script_command(runner, "test"),
                     [relative],
                     "high",
                 )
@@ -940,20 +962,22 @@ def _detect_node(
                     [relative],
                     "medium",
                 )
-            if isinstance(scripts.get("build"), str):
-                _merge_command(
-                    commands["build"],
-                    f"{runner} run build",
-                    [relative],
-                    "high",
+            else:
+                fallback = next(
+                    (
+                        script
+                        for script in NODE_SCRIPT_PRIORITY[1:]
+                        if script in available
+                    ),
+                    None,
                 )
-            if isinstance(scripts.get("lint"), str):
-                _merge_command(
-                    commands["lint"],
-                    f"{runner} run lint",
-                    [relative],
-                    "high",
-                )
+                if fallback:
+                    _merge_command(
+                        commands["test"],
+                        _node_script_command(runner, fallback),
+                        [relative],
+                        "medium",
+                    )
         workspaces = data.get("workspaces")
         if isinstance(workspaces, (list, dict)):
             _merge_fact(frameworks, "workspaces", [relative], "high")

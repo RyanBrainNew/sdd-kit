@@ -34,6 +34,7 @@
   "require_commit_sha": false,
   "require_approver": false,
   "require_artifact_hash": false,
+  "commit_msg_mode": "strict",
   "workflow": "l2-standard",
   "risk_stop": [
     "security",

@@ -68,6 +68,12 @@ def add_init_arguments(parser: argparse.ArgumentParser) -> None:
         help="CI template to install",
     )
     parser.add_argument(
+        "--commit-msg-mode",
+        choices=["strict", "loose"],
+        default=None,
+        help="commit-msg hook mode; default: existing value or strict",
+    )
+    parser.add_argument(
         "--no-hooks",
         action="store_true",
         help="do not install .githooks",
@@ -243,6 +249,7 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
         project,
         args.test_command,
         explicit_project=bool(args.project),
+        commit_msg_mode=getattr(args, "commit_msg_mode", None),
     )
     detected_commands: list[str] = []
     if not args.test_command and not desired_config.get("test_commands"):
@@ -520,6 +527,7 @@ def _desired_config(
     project: str,
     test_commands: list[str],
     explicit_project: bool,
+    commit_msg_mode: str | None = None,
 ) -> dict[str, Any]:
     if mode == "install":
         config = dict(source_config)
@@ -527,12 +535,16 @@ def _desired_config(
         config["project"] = project
         config.update(INSTALL_DEFAULTS)
         config["test_commands"] = list(test_commands) if test_commands else []
+        if commit_msg_mode:
+            config["commit_msg_mode"] = commit_msg_mode
         return config
     config = dict(existing_config)
     if explicit_project or not config.get("project"):
         config["project"] = project
     if test_commands:
         config["test_commands"] = list(test_commands)
+    if commit_msg_mode:
+        config["commit_msg_mode"] = commit_msg_mode
     return config
 
 

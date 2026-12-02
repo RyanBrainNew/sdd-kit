@@ -89,7 +89,7 @@ except ImportError:  # pragma: no cover - package import fallback
         recall_context,
     )
 
-VERSION = "0.13.0"
+VERSION = "0.13.1"
 EVENT_SCHEMA = 2
 
 SPEC_SECTIONS = (
@@ -756,6 +756,7 @@ def load_config(root: Path) -> dict[str, Any]:
     config.setdefault("require_commit_sha", False)
     config.setdefault("require_approver", False)
     config.setdefault("require_artifact_hash", False)
+    config.setdefault("commit_msg_mode", "strict")
     config.setdefault("workflow", DEFAULT_WORKFLOW)
     return config
 
@@ -10037,6 +10038,19 @@ def command_init(
         )
         say(f"[sdd] prd_mode -> {args.prd_mode}")
 
+    commit_msg_mode = getattr(args, "commit_msg_mode", None)
+    if commit_msg_mode and config.get("commit_msg_mode") != commit_msg_mode:
+        config["commit_msg_mode"] = commit_msg_mode
+        write_json(root / "sdd" / "config.json", config)
+        actions.append(
+            {
+                "action": "update-config",
+                "path": "sdd/config.json",
+                "key": "commit_msg_mode",
+            }
+        )
+        say(f"[sdd] commit_msg_mode -> {commit_msg_mode}")
+
     if args.hooks:
         hooks_dir = root / ".githooks"
         hooks_dir.mkdir(exist_ok=True)
@@ -10245,6 +10259,13 @@ COMMIT_HEADER_RE = re.compile(
 )
 
 
+LOOSE_COMMIT_HEADER_RE = re.compile(
+    r"^(?:%(?P<work>[A-Za-z0-9_.-]+-[0-9]+)\s+)?"
+    r"(?P<type>feat|fix|perf|docs|chore|style|build|ci|test|refactor|revert|hotfix)"
+    r"(?:\((?P<scope>[^)]+)\))?:\s+(?P<description>.+)$"
+)
+
+
 def hook_commit_msg(root: Path, config: dict[str, Any], message_file: str) -> int:
     path = Path(message_file)
     if not path.is_absolute():
@@ -10255,20 +10276,42 @@ def hook_commit_msg(root: Path, config: dict[str, Any], message_file: str) -> in
     lines = text.splitlines()
     header = lines[0] if lines else ""
     errors: list[str] = []
-    match = COMMIT_HEADER_RE.match(header)
+    mode = str(config.get("commit_msg_mode") or "strict").strip().lower()
+    if mode not in {"strict", "loose"}:
+        mode = "strict"
+    pattern = COMMIT_HEADER_RE if mode == "strict" else LOOSE_COMMIT_HEADER_RE
+    match = pattern.match(header)
     if not match:
-        errors.append("首行必须匹配 %<工作项ID> <type>(<scope>): <描述>")
+        if mode == "strict":
+            errors.append("首行必须匹配 %<工作项ID> <type>(<scope>): <描述>")
+        else:
+            errors.append(
+                "首行必须是 conventional commit：<type>(<scope>): <描述>，"
+                "可带 %<工作项ID> 前缀"
+            )
     spec_ids = re.findall(r"(?im)^Spec-Id:\s*(SPEC-[A-Z][A-Z0-9]*-[0-9]{3})\s*$", text)
     task_ids = re.findall(r"(?im)^Task-Id:\s*(T-[A-Za-z0-9_-]+)\s*$", text)
-    if len(spec_ids) != 1:
+    spec_lines = re.findall(r"(?im)^Spec-Id:\s*(.*?)\s*$", text)
+    task_lines = re.findall(r"(?im)^Task-Id:\s*(.*?)\s*$", text)
+    if mode == "strict" and len(spec_ids) != 1:
         errors.append("必须包含且只包含一个合法 Spec-Id Trailer")
+    if mode == "loose" and spec_lines and (
+        len(spec_lines) != 1 or len(spec_ids) != 1
+    ):
+        errors.append("Spec-Id 若存在必须且只能有一个合法值")
     commit_type = match.group("type") if match else ""
     if commit_type == "docs" and task_ids:
         errors.append("文档 Commit 不得包含 Task-Id")
-    if commit_type in {"feat", "fix", "perf", "hotfix"} and len(task_ids) != 1:
-        errors.append("代码 Commit 必须包含且只包含一个 Task-Id")
-    if len(task_ids) > 1:
-        errors.append("只能包含一个 Task-Id")
+    if mode == "strict":
+        if commit_type in {"feat", "fix", "perf", "hotfix"} and len(task_ids) != 1:
+            errors.append("代码 Commit 必须包含且只包含一个 Task-Id")
+        if len(task_ids) > 1:
+            errors.append("只能包含一个 Task-Id")
+    else:
+        if len(task_lines) > 1:
+            errors.append("只能包含一个 Task-Id")
+        if task_lines and len(task_ids) != 1:
+            errors.append("Task-Id 若存在必须是一个合法值")
 
     if spec_ids:
         spec_id = spec_ids[0]
@@ -10281,9 +10324,10 @@ def hook_commit_msg(root: Path, config: dict[str, Any], message_file: str) -> in
             if declared != spec_id:
                 errors.append("Spec 目录与元数据中的 Spec ID 不一致")
             work_item = metadata_value(spec_text, "工作项 ID", "工作项ID")
-            if match and work_item != match.group("work"):
+            commit_work = match.group("work") if match else None
+            if commit_work and work_item != commit_work:
                 errors.append(
-                    f"Commit 工作项 {match.group('work')} 与 Spec 元数据 {work_item} 不一致"
+                    f"Commit 工作项 {commit_work} 与 Spec 元数据 {work_item} 不一致"
                 )
         if task_ids:
             tasks_text = read_text(directory / "tasks.md")
@@ -10488,6 +10532,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         choices=["workitem", "repo"],
         help="PRD authority mode",
+    )
+    p.add_argument(
+        "--commit-msg-mode",
+        default=None,
+        choices=["strict", "loose"],
+        help="commit-msg hook mode (default: strict)",
     )
     p.add_argument("--force", action="store_true", help="overwrite generated hook/CI files")
     p.add_argument("--json", action="store_true")
