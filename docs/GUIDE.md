@@ -1249,6 +1249,12 @@ python -m pip install "bandit==1.9.4"
 bandit -c bandit.yaml -r sdd -lll
 ```
 
+`tests.yml` 另有一个 `install-windows` job（`windows-latest`，push 和 PR 都运行），
+只做 `install.ps1` 的端到端冒烟：用 `-SourcePath . -NoPath` 离线安装到
+`RUNNER_TEMP\sdd-kit`，断言 `bin\sdd.cmd --version`、临时 git 仓库里的
+`sdd init --dry-run` / `sdd init`（生成 `sdd/config.json`）和 `sdd doctor --json`。
+它不覆盖 macOS/Linux 安装脚本，也不会访问 GitHub release 或 raw 下载。
+
 这些检查不替代项目原有 test/build/security scan，原有 CI job 保持不动。
 
 ---
