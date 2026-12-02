@@ -89,7 +89,7 @@ except ImportError:  # pragma: no cover - package import fallback
         recall_context,
     )
 
-VERSION = "0.14.0"
+VERSION = "0.14.1"
 EVENT_SCHEMA = 2
 
 SPEC_SECTIONS = (
@@ -9468,93 +9468,621 @@ def command_verify(
     return 1 if failed else 0
 
 
-def write_report(root: Path, directory: Path, state: dict[str, Any]) -> Path:
+REPORT_UNVERIFIED_CLAIM_RE = re.compile(
+    r"(?i)\bTDD\b|fully\s+covered|100\s*%\s*(?:test\s*)?coverage|"
+    r"\bcoverage\b|\bperformance\b|\bstability\b|"
+    r"性能|稳定性|覆盖率|完整覆盖"
+)
+REPORT_AC_LINE_RE = re.compile(
+    r"\b(AC-\d{3}-[1-9]\d*)\b\s*[：:]\s*(.*)"
+)
+REPORT_ARTIFACTS = (
+    "spec.md",
+    "design.md",
+    "tasks.md",
+    "verification.md",
+    "gates.md",
+    "verification-evidence.jsonl",
+)
+
+
+def _report_safe_lines(text: str, source: str) -> list[str]:
+    """Return lines that can be cited without adding unverified claims."""
+    lines: list[str] = []
+    omitted = False
+    for raw in text.splitlines():
+        value = raw.strip()
+        if not value:
+            continue
+        if REPORT_UNVERIFIED_CLAIM_RE.search(value):
+            omitted = True
+            continue
+        if value.startswith("|") and value.endswith("|"):
+            cells = split_table_row(value)
+            if cells and all(
+                re.fullmatch(r":?-{3,}:?", cell.replace(" ", ""))
+                for cell in cells
+            ):
+                continue
+            value = " / ".join(cell for cell in cells if cell)
+        value = re.sub(r"^[-*]\s+", "", value)
+        lines.append(f"- {value}（`{source}`）")
+    if omitted:
+        lines.append(
+            f"- 信息不足：`{source}` 中有缺少执行证据的定性结论，已省略。"
+        )
+    return lines
+
+
+def _report_safe_value(value: str, source: str) -> str:
+    if not value.strip():
+        return f"信息不足：`{source}` 未提供该信息。"
+    if REPORT_UNVERIFIED_CLAIM_RE.search(value):
+        return f"信息不足：`{source}` 的该结论缺少执行证据，已省略。"
+    return value.strip()
+
+
+def _report_section_lines(
+    text: str, aliases: tuple[str, ...], source: str
+) -> list[str]:
+    body = section_body(text, aliases)
+    if not body:
+        return [f"- 信息不足：`{source}` 缺少对应章节。"]
+    return _report_safe_lines(body, source)
+
+
+def _report_out_of_scope_lines(text: str, source: str) -> list[str]:
+    body = section_body(text, ("范围声明", "Scope"))
+    selected: list[str] = []
+    active = False
+    for raw in body.splitlines():
+        value = raw.strip()
+        if re.search(r"(?i)Out-of-Scope|不在范围|非目标", value):
+            active = True
+            continue
+        if active and re.match(
+            r"(?i)^[-*]\s*(In-Scope|在范围内)", value
+        ):
+            break
+        if active and value:
+            selected.append(value)
+    if not selected:
+        return [f"- 信息不足：`{source}` 未声明 Out-of-Scope。"]
+    return _report_safe_lines("\n".join(selected), source)
+
+
+def extract_ac_descriptions(text: str) -> dict[str, str]:
+    descriptions: dict[str, str] = {}
+    for line in text.splitlines():
+        match = REPORT_AC_LINE_RE.search(line)
+        if not match:
+            continue
+        description = re.sub(r"【[^】]*】", "", match.group(2)).strip()
+        if description:
+            descriptions.setdefault(match.group(1), description)
+    return descriptions
+
+
+def verification_ac_rows(text: str) -> dict[str, tuple[str, str]]:
+    rows: dict[str, tuple[str, str]] = {}
+    body = section_body(text, ("AC 覆盖", "AC Coverage"))
+    for cells in table_rows(body):
+        if not cells:
+            continue
+        match = AC_RE.search(cells[0])
+        if not match:
+            continue
+        evidence = cells[1] if len(cells) > 1 else ""
+        result = cells[2] if len(cells) > 2 else ""
+        rows[match.group(0)] = (evidence.strip(), result.strip())
+    return rows
+
+
+def report_test_index(
+    root: Path, config: dict[str, Any]
+) -> dict[str, list[dict[str, Any]]]:
+    files = collect_test_files(root, config)
+    definitions = scan_test_definitions(
+        [(path.relative_to(root).as_posix(), read_text(path)) for path in files]
+    )
+    by_ac: dict[str, list[dict[str, Any]]] = {}
+    seen: set[tuple[str, str, str]] = set()
+    for record in definitions.values():
+        key = (
+            str(record.get("path") or ""),
+            str(record.get("class") or ""),
+            str(record.get("name") or ""),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        for ac in record.get("acs", []):
+            by_ac.setdefault(str(ac), []).append(record)
+    return by_ac
+
+
+def build_report_context(
+    root: Path,
+    directory: Path,
+    state: dict[str, Any],
+    config: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    if config is None:
+        try:
+            config = load_config(root)
+        except SddError:
+            config = {"test_globs": [], "exclude_dirs": []}
     spec_text = read_text(directory / "spec.md")
     design_text = read_text(directory / "design.md")
     tasks_text = read_text(directory / "tasks.md")
     verification_text = read_text(directory / "verification.md")
-    gates_text = read_text(directory / "gates.md")
-    acs = extract_acs(spec_text)
-    tasks = parse_tasks(tasks_text)
+    records, evidence_errors = load_verification_evidence(directory)
+    return {
+        "root": root,
+        "directory": directory,
+        "state": state,
+        "spec_id": str(state.get("spec_id", directory.name)),
+        "title": str(state.get("title", "")),
+        "relative_dir": directory.relative_to(root).as_posix(),
+        "spec_text": spec_text,
+        "design_text": design_text,
+        "tasks_text": tasks_text,
+        "verification_text": verification_text,
+        "acs": extract_acs(spec_text),
+        "ac_descriptions": extract_ac_descriptions(spec_text),
+        "frs": extract_frs(spec_text),
+        "tasks": parse_tasks(tasks_text),
+        "records": records,
+        "evidence_errors": evidence_errors,
+        "verification_ac_rows": verification_ac_rows(verification_text),
+        "tests_by_ac": report_test_index(root, config),
+    }
+
+
+def _report_md_cell(value: str) -> str:
+    return re.sub(r"\s+", " ", value).replace("|", "\\|").strip() or "-"
+
+
+def _report_context_lines(context: dict[str, Any], level: int) -> list[str]:
+    spec_id = context["spec_id"]
+    title = context["title"]
+    relative_dir = context["relative_dir"]
+    spec_text = context["spec_text"]
+    state = context["state"]
+    directory = context["directory"]
+    heading = "#" * level
+    subheading = "#" * (level + 1)
+    lines = [f"{heading} {spec_id} {title}".rstrip(), ""]
+
+    lines.extend(
+        [
+            f"{subheading} 关联与范围",
+            "",
+            f"- Spec ID：`{spec_id}`（`{relative_dir}/state.json`）",
+            f"- 工作项：`{state.get('work_item') or '信息不足'}`（`{relative_dir}/state.json`）",
+            f"- Issue：`{state.get('issue') or '信息不足'}`（`{relative_dir}/state.json`）",
+        ]
+    )
+    if spec_text:
+        lines.extend(
+            _report_section_lines(
+                spec_text, ("范围声明", "Scope"), f"{relative_dir}/spec.md"
+            )
+        )
+    else:
+        lines.append(
+            f"- 信息不足：未找到 `{relative_dir}/spec.md` 或内容为空，无法关联 Spec/AC。"
+        )
+
+    lines.extend(["", f"{subheading} Spec 文件", ""])
+    artifact_lines = []
+    for name in REPORT_ARTIFACTS:
+        if (directory / name).is_file():
+            artifact_lines.append(f"- `{relative_dir}/{name}`")
+    if artifact_lines:
+        lines.extend(artifact_lines)
+    else:
+        lines.append(
+            f"- 信息不足：`{relative_dir}/` 下没有 spec/design/tasks/verification 工件。"
+        )
+
+    lines.extend(["", f"{subheading} Spec Item 列表", ""])
+    acs = context["acs"]
+    if acs:
+        for ac in acs:
+            description = context["ac_descriptions"].get(ac, "")
+            if description:
+                description = _report_safe_value(
+                    description, f"{relative_dir}/spec.md"
+                )
+                lines.append(f"- {ac}：{description}")
+            else:
+                lines.append(f"- {ac}（`{relative_dir}/spec.md`）")
+    else:
+        lines.append(
+            f"- 信息不足：`{relative_dir}/spec.md` 未提取到 AC 编号（形如 AC-001-1）。"
+        )
+    for fr in context["frs"]:
+        lines.append(f"- {fr}（`{relative_dir}/spec.md`）")
+    tasks = context["tasks"]
+    if tasks:
+        for task in tasks:
+            description = _report_safe_value(
+                str(task.get("description") or ""),
+                f"{relative_dir}/tasks.md",
+            )
+            commit = str(task.get("commit") or "").strip()
+            suffix = f"；Commit `{commit}`" if commit and commit != "—" else ""
+            lines.append(
+                f"- {task['id']} {description}"
+                f"（`{relative_dir}/tasks.md`；状态 {task.get('status') or '-'}{suffix}）"
+            )
+    else:
+        lines.append(f"- 信息不足：`{relative_dir}/tasks.md` 未解析到 Task 列表。")
+    return lines
+
+
+def _report_implementation_lines(context: dict[str, Any], level: int) -> list[str]:
+    relative_dir = context["relative_dir"]
+    design_text = context["design_text"]
+    spec_text = context["spec_text"]
+    heading = "#" * level
+    subheading = "#" * (level + 1)
+    lines = [f"{heading} 变更说明", ""]
+    lines.extend(
+        _report_section_lines(
+            design_text,
+            ("方案概述", "方案", "Design"),
+            f"{relative_dir}/design.md",
+        )
+    )
+    lines.extend(["", f"{subheading} 关键决策", ""])
+    lines.extend(
+        _report_section_lines(
+            design_text,
+            ("关键决策", "关键决策ADR", "关键决策 ADR", "Design Decisions"),
+            f"{relative_dir}/design.md",
+        )
+    )
+    lines.extend(["", f"{subheading} 非目标与限制", ""])
+    lines.extend(
+        _report_out_of_scope_lines(spec_text, f"{relative_dir}/spec.md")
+    )
+    lines.extend(["", f"{subheading} 风险与回滚", ""])
+    risk_lines = _report_section_lines(
+        design_text, ("依赖与风险", "风险", "Risks"), f"{relative_dir}/design.md"
+    )
+    rollback_lines = _report_section_lines(
+        design_text, ("回滚方案", "Rollback"), f"{relative_dir}/design.md"
+    )
+    lines.extend(risk_lines)
+    lines.extend(rollback_lines)
+    return lines
+
+
+def _report_evidence_table(
+    context: dict[str, Any],
+) -> tuple[list[str], list[dict[str, Any]]]:
+    relative_dir = context["relative_dir"]
+    records = context["records"]
+    if not records:
+        return (
+            [
+                f"- 信息不足：未找到可复验的 `{relative_dir}/verification-evidence.jsonl`；"
+                "`verification.md` 中的文字不作为执行证据。"
+            ],
+            [],
+        )
+    run = latest_evidence_run(records)
+    run_id = str((run[-1] if run else records[-1]).get("run_id") or "未记录")
+    lines = [
+        f"- 以下命令来自 `{relative_dir}/verification-evidence.jsonl`"
+        f"（run_id：`{run_id}`，最近一次验证运行）。",
+        "",
+        "| 命令 | 退出码 | 耗时(ms) | 完成时间 |",
+        "| --- | ---: | ---: | --- |",
+    ]
+    for record in run:
+        command = str(record.get("command") or "信息不足：command 字段为空")
+        exit_code = record.get("exit_code")
+        duration = record.get("duration_ms")
+        finished = str(record.get("finished_at") or "-")
+        lines.append(
+            "| "
+            + " | ".join(
+                [
+                    _report_md_cell(f"`{command}`"),
+                    _report_md_cell(str(exit_code)),
+                    _report_md_cell(str(duration)),
+                    _report_md_cell(finished),
+                ]
+            )
+            + " |"
+        )
+    mismatched = [
+        record
+        for record in run
+        if str(record.get("spec") or "") != str(context["spec_id"])
+    ]
+    if mismatched:
+        lines.append(
+            f"- 信息不足：最近一次验证有 {len(mismatched)} 条记录绑定的 Spec "
+            f"不是 `{context['spec_id']}`，不能作为本 Spec 的完整证据。"
+        )
+    errors = context["evidence_errors"]
+    if errors:
+        lines.append(
+            f"- 信息不足：`{relative_dir}/verification-evidence.jsonl` 有 "
+            f"{len(errors)} 行无法解析，不能作为完整证据。"
+        )
+    successes = [
+        record
+        for record in run
+        if record.get("exit_code") == 0 and not record.get("timed_out")
+    ]
+    if not successes:
+        lines.append(
+            "- 未验证：最近一次验证没有成功执行的命令；非零退出码、超时或未执行"
+            "都不能写成测试通过。"
+        )
+    elif len(successes) != len(run):
+        lines.append(
+            "- 未验证：最近一次验证存在失败或超时的命令，不能判定为整体通过。"
+        )
+    return lines, run
+
+
+def _report_test_location_lines(context: dict[str, Any]) -> list[str]:
+    relative_dir = context["relative_dir"]
+    acs = context["acs"]
+    if not acs:
+        return [
+            f"- 信息不足：`{relative_dir}/spec.md` 没有 AC，无法定位测试断言。"
+        ]
+    lines: list[str] = []
+    missing: list[str] = []
+    for ac in acs:
+        records = context["tests_by_ac"].get(ac, [])
+        if not records:
+            missing.append(ac)
+            continue
+        for record in records:
+            owner = str(record.get("class") or "")
+            name = str(record.get("name") or "")
+            selector = f"{owner}.{name}" if owner else name
+            lines.append(
+                f"- {ac}：`{record.get('path')}::{selector}`"
+                "（测试代码包含该 AC 标记）"
+            )
+    if missing:
+        lines.append(
+            "- 信息不足：未找到包含 "
+            + "、".join(missing)
+            + " 编号的测试断言。"
+        )
+    return lines
+
+
+def _report_verify_lines(
+    context: dict[str, Any], level: int, run: list[dict[str, Any]]
+) -> list[str]:
+    relative_dir = context["relative_dir"]
+    spec_id = context["spec_id"]
+    heading = "#" * level
+    subheading = "#" * (level + 1)
+    lines = [f"{heading} 前置条件与复现命令", ""]
+    cwd = next(
+        (str(item.get("cwd") or "") for item in run if item.get("cwd")),
+        "",
+    )
+    if cwd:
+        lines.append(
+            f"- 工作目录：`{cwd}`（`{relative_dir}/verification-evidence.jsonl`）"
+        )
+    else:
+        lines.append(
+            f"- 信息不足：`{relative_dir}/verification-evidence.jsonl` 未记录工作目录。"
+        )
+    successes = [
+        item
+        for item in run
+        if item.get("exit_code") == 0 and not item.get("timed_out")
+    ]
+    lines.append("")
+    if successes:
+        for item in successes:
+            command = str(item.get("command") or "").strip()
+            if not command:
+                continue
+            lines.extend(["```powershell", command, "```", ""])
+        lines.append(
+            f"- 预期：上述命令退出码为 `0`"
+            f"（`{relative_dir}/verification-evidence.jsonl` 已记录）。"
+        )
+    else:
+        lines.append(
+            "- 信息不足：没有成功执行的命令可直接复述；先运行 `python -m sdd verify`"
+            " 并提交 `verification-evidence.jsonl` 后重新生成正文。"
+        )
+
+    lines.extend(["", f"{subheading} AC 验证清单", ""])
+    lines.extend(
+        [
+            "| AC | Spec 定义 | Task | 测试定位 | 验证结果/证据 |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+    )
+    acs = context["acs"]
+    if not acs:
+        lines.append(
+            "| - | 信息不足：没有 AC | - | - | 未验证 |"
+        )
     task_for_ac: dict[str, str] = {}
-    for task in tasks:
+    for task in context["tasks"]:
         for ac in task["acs"]:
             task_for_ac.setdefault(ac, task["id"])
-
-    spec_id = str(state.get("spec_id", directory.name))
-    title = str(state.get("title", ""))
-    relative_dir = directory.relative_to(root).as_posix()
-    change_summary = (
-        section_body(design_text, ("方案概述", "方案", "Design")) or "见 design.md"
-    )
-    risk = (
-        section_body(design_text, ("依赖与风险", "风险", "Risks"))
-        or "见 design.md"
-    )
-    not_run = section_body(verification_text, ("未运行", "Not Run")) or "None"
-    commands = section_body(verification_text, ("命令", "Commands")) or "见 verification.md"
-
-    lines = [
-        f"# {spec_id} {title}",
-        "",
-        "## Spec 文件",
-        "",
-        f"- `{relative_dir}/spec.md`",
-        f"- Issue: `{state.get('issue') or 'N/A'}`",
-        "",
-        "## Spec Item 列表",
-        "",
-    ]
-    lines.extend(f"- {ac}" for ac in acs)
-    lines.extend(f"- {task['id']} {task['description']}" for task in tasks)
-    lines.extend(
-        [
-            "",
-            "## 变更说明",
-            "",
-            change_summary,
-            "",
-            "## AC 验证清单",
-            "",
-            "| AC | Task | Evidence |",
-            "| --- | --- | --- |",
-        ]
-    )
     for ac in acs:
-        lines.append(f"| {ac} | {task_for_ac.get(ac, '-')} | 见 `{relative_dir}/verification.md` |")
-    lines.extend(
-        [
-            "",
-            "## 命令与结果",
-            "",
-            commands,
-            "",
-            "## 未运行 / Not run",
-            "",
-            not_run,
-            "",
-            "## 风险与回滚",
-            "",
-            risk,
-            "",
-            "## Gate 记录",
-            "",
-            gates_text.strip(),
-            "",
-            "## 证据",
-            "",
-            f"- `{relative_dir}/verification.md`",
-            f"- `{relative_dir}/gates.md`",
-            f"- `sdd/reports/{spec_id}/gate1-report.md`",
-            f"- `sdd/reports/{spec_id}/gate2-report.md`",
-            f"- `sdd/reports/{spec_id}/gate3-report.md`",
-            f"- `sdd/reports/{spec_id}/gate4-report.md`",
-            f"- `sdd/reports/{spec_id}/gate5-report.md`",
-            "",
-        ]
+        description = context["ac_descriptions"].get(ac, "")
+        description = _report_safe_value(
+            description, f"{relative_dir}/spec.md"
+        ) if description else f"信息不足：`{relative_dir}/spec.md` 未给出 AC 文本。"
+        task = task_for_ac.get(ac, "")
+        if task:
+            task_cell = f"{task}（`{relative_dir}/tasks.md`）"
+        else:
+            task_cell = "信息不足：tasks.md 未关联该 AC"
+        test_records = context["tests_by_ac"].get(ac, [])
+        if test_records:
+            locations = []
+            for record in test_records:
+                owner = str(record.get("class") or "")
+                name = str(record.get("name") or "")
+                selector = f"{owner}.{name}" if owner else name
+                locations.append(f"`{record.get('path')}::{selector}`")
+            test_cell = "<br>".join(locations)
+        else:
+            test_cell = "未验证：未找到含该 AC 的测试断言"
+        declared = context["verification_ac_rows"].get(ac)
+        has_success = any(
+            record.get("exit_code") == 0 and not record.get("timed_out")
+            for record in context["records"]
+        )
+        if declared:
+            evidence, result = declared
+            result = _report_safe_value(
+                result, f"{relative_dir}/verification.md"
+            ) if result else "未填写"
+            result_cell = (
+                f"{result}（`{relative_dir}/verification.md` 声明）"
+            )
+            if not has_success:
+                result_cell = (
+                    "未验证：`verification.md` 有声明，但缺少 "
+                    "`verification-evidence.jsonl` 成功执行证据"
+                )
+            elif evidence:
+                safe_evidence = _report_safe_value(
+                    evidence, f"{relative_dir}/verification.md"
+                )
+                result_cell += f"；证据：{safe_evidence}"
+        elif context["records"]:
+            result_cell = "未验证：`verification.md` 的 AC 覆盖表缺少该 AC"
+        else:
+            result_cell = "未验证：缺少测试执行证据"
+        lines.append(
+            "| "
+            + " | ".join(
+                [
+                    ac,
+                    _report_md_cell(description),
+                    _report_md_cell(task_cell),
+                    _report_md_cell(test_cell),
+                    _report_md_cell(result_cell),
+                ]
+            )
+            + " |"
+        )
+
+    lines.extend(["", f"{subheading} 证据文件", ""])
+    evidence_files = []
+    for name in ("verification.md", "verification-evidence.jsonl", "gates.md"):
+        if (context["directory"] / name).is_file():
+            evidence_files.append(f"- `{relative_dir}/{name}`")
+    report_dir = context["root"] / "sdd" / "reports" / spec_id
+    evidence_files.extend(
+        f"- `sdd/reports/{spec_id}/gate{number}-report.md`"
+        for number in range(0, 6)
+        if (report_dir / f"gate{number}-report.md").is_file()
     )
+    if evidence_files:
+        lines.extend(evidence_files)
+    else:
+        lines.append(f"- 信息不足：`{relative_dir}` 下没有证据文件。")
+    return lines
+
+
+def render_pr_body(contexts: list[dict[str, Any]]) -> str:
+    if not contexts:
+        return "\n".join(
+            [
+                "# 交付说明",
+                "",
+                "## Context",
+                "",
+                "### Spec 文件",
+                "",
+                "- 信息不足：输入中没有 Spec，无法关联 spec ID、AC 或测试证据。",
+                "",
+                "### Spec Item 列表",
+                "",
+                "- 信息不足：输入中没有 Spec Item。",
+                "",
+                "## Implementation",
+                "",
+                "### 变更说明",
+                "",
+                "- 信息不足：没有 Spec、design 或 tasks，无法描述实现范围。",
+                "",
+                "## Testing",
+                "",
+                "- 信息不足：输入中没有可复验的测试证据，未验证。",
+                "",
+                "## How to Verify",
+                "",
+                "### AC 验证清单",
+                "",
+                "| AC | Spec 定义 | Task | 测试定位 | 验证结果/证据 |",
+                "| --- | --- | --- | --- | --- |",
+                "| - | 信息不足：没有 AC | - | - | 未验证 |",
+                "",
+            ]
+        )
+
+    spec_ids = [str(context["spec_id"]) for context in contexts]
+    if len(contexts) == 1:
+        title = f"# {spec_ids[0]} {contexts[0]['title']}".rstrip()
+    else:
+        title = "# 交付说明：" + " / ".join(spec_ids)
+    multi = len(contexts) > 1
+    context_level = 4 if multi else 3
+    lines = [title, "", "## Context", ""]
+    for context in contexts:
+        lines.extend(_report_context_lines(context, context_level))
+        lines.append("")
+    lines.extend(["## Implementation", ""])
+    for context in contexts:
+        lines.extend(_report_implementation_lines(context, context_level))
+        lines.append("")
+    lines.extend(["## Testing", ""])
+    for context in contexts:
+        heading = "#" * context_level
+        lines.extend([f"{heading} {context['spec_id']} 执行证据", ""])
+        evidence_lines, run = _report_evidence_table(context)
+        lines.extend(evidence_lines)
+        lines.extend(["", f"{'#' * (context_level + 1)} 测试定位", ""])
+        lines.extend(_report_test_location_lines(context))
+        lines.append("")
+        context["_report_run"] = run
+    lines.extend(["## How to Verify", ""])
+    for context in contexts:
+        lines.extend(
+            _report_verify_lines(
+                context, context_level, context.get("_report_run", [])
+            )
+        )
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write_report(
+    root: Path,
+    directory: Path,
+    state: dict[str, Any],
+    config: Optional[dict[str, Any]] = None,
+) -> Path:
+    context = build_report_context(root, directory, state, config)
     path = directory / "PR_BODY.md"
-    write_text(path, "\n".join(lines))
+    write_text(path, render_pr_body([context]))
     return path
 
 
