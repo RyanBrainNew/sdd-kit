@@ -2635,6 +2635,7 @@ class ContextBundleTests(SddFlowBase):
                 "fix_patterns",
                 "knowledge",
                 "recall",
+                "stack_prompts",
                 "allowed_paths",
                 "exclude",
                 "scope_policy",

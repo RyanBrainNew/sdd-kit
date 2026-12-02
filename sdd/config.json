@@ -36,6 +36,9 @@
   "require_artifact_hash": false,
   "commit_msg_mode": "strict",
   "workflow": "l2-standard",
+  "router": {
+    "stack_prompts": true
+  },
   "risk_stop": [
     "security",
     "data_migration",

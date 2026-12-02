@@ -15,10 +15,15 @@
 | `contracts` | string[] | Design 声明的契约文件与 `sdd/context/contracts/` 下的文件 |
 | `project_constraints` | object[] | 仓库约束文件：`path`、`scope`，至少包含 `AGENTS.md` |
 | `fix_patterns` | object[] | 历史修复模式；P0 固定为空数组 |
+| `stack_prompts` | object[] | 按 explorer 栈探测命中的 prompt 片段；最多 2 份，超长会截断 |
 | `allowed_paths` | string[] | 由 Design 影响范围、契约文件和 Task 测试/命令派生的允许范围 |
 | `exclude` | string[] | 明确不注入的内容：其他 Spec、全量 PRD、运行时目录、历史聊天 |
 
-固定字段集合为上述 9 个。新增字段属于契约变更，必须同步本文、测试和版本。
+固定字段集合为上述 10 个。新增字段属于契约变更，必须同步本文、测试和版本。
+
+`stack_prompts` 的每一项包含 `id`、`path`、`title`、`content` 和 `truncated`。
+需要完整卡片时读取 `next.task_card`；它由通用 `sdd/prompts/task.md` 和命中的
+技术栈片段拼成，仅在有片段时出现。
 
 ## 空结构
 
@@ -33,6 +38,7 @@
   "contracts": [],
   "project_constraints": [],
   "fix_patterns": [],
+  "stack_prompts": [],
   "allowed_paths": [],
   "exclude": []
 }
@@ -61,6 +67,15 @@
   "contracts": ["docs/specs/SPEC-ORDER-001/api/order.yaml"],
   "project_constraints": [{"path": "AGENTS.md", "scope": "."}],
   "fix_patterns": [],
+  "stack_prompts": [
+    {
+      "id": "python",
+      "path": "sdd/prompts/stacks/python.md",
+      "title": "Python 技术栈补充",
+      "content": "# Python 技术栈补充\n...",
+      "truncated": false
+    }
+  ],
   "allowed_paths": ["tests/test_status.py"],
   "exclude": [
     "docs/prd.md",
