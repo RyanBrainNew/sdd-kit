@@ -99,6 +99,10 @@ pre-commit、pre-push 与 CI 都会用 `G1-09` 阻断代码提交。纯文档/�
 `python -m sdd trace --test/--ac/--commit ... --json`；trace 不修改
 state、events、change-set 或任何文件。
 
+测试用 `@ac("AC-...")` 标记覆盖，`check` / `trace` 通过 AST 识别装饰器，
+不 import 或执行测试模块。旧 docstring / `#` 注释 AC 字面量在过渡期仍计入
+覆盖并输出 `legacy` warning；新测试必须使用装饰器。
+
 需要离线查看同一个 Spec 的状态时，可运行只读
 `python -m sdd view --spec <spec>`，默认写入
 `.sdd/runtime/view/<spec>.html`；它只消费 status/events/board 与 Gate 记录，

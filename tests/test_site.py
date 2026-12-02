@@ -3,6 +3,7 @@ import subprocess
 import unittest
 from pathlib import Path
 from urllib.parse import urlparse
+from sdd.testing import ac
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -18,8 +19,9 @@ class SiteStructureTests(unittest.TestCase):
     def setUp(self):
         self.html = read_site("index.html")
 
+    @ac("AC-001-1")
     def test_hero_contract(self):
-        """[AC-001-1] 首屏必须给出定位、版本和两个动作。"""
+        """首屏必须给出定位、版本和两个动作。"""
         self.assertIn('lang="zh-CN"', self.html)
         heading = re.search(r"<h1[^>]*>(.*?)</h1>", self.html, re.S)
         self.assertIsNotNone(heading)
@@ -29,8 +31,9 @@ class SiteStructureTests(unittest.TestCase):
         self.assertIn("https://github.com/RyanBrainNew/sdd-kit", self.html)
         self.assertIn(VERSION, self.html)
 
+    @ac("AC-001-2")
     def test_required_sections(self):
-        """[AC-001-2] 六个内容区必须有稳定锚点。"""
+        """六个内容区必须有稳定锚点。"""
         for anchor in (
             "why",
             "flow",
@@ -43,8 +46,9 @@ class SiteStructureTests(unittest.TestCase):
             self.assertIn(f'id="{anchor}"', self.html)
         self.assertGreaterEqual(self.html.count("<section"), 6)
 
+    @ac("AC-001-3", "AC-005-2")
     def test_relative_assets(self):
-        """[AC-001-3][AC-005-2] 资源必须相对路径且真实存在。"""
+        """资源必须相对路径且真实存在。"""
         references = re.findall(r'(?:src|href)="([^"]+)"', self.html)
         checked = 0
         for reference in references:
@@ -60,8 +64,9 @@ class SiteStructureTests(unittest.TestCase):
             checked += 1
         self.assertGreaterEqual(checked, 3)
 
+    @ac("AC-002-3")
     def test_accessibility_hooks(self):
-        """[AC-002-3] 跳转链接、地标和菜单语义必须存在。"""
+        """跳转链接、地标和菜单语义必须存在。"""
         self.assertIn('class="skip-link"', self.html)
         self.assertIn('href="#main"', self.html)
         self.assertIn('id="main"', self.html)
@@ -113,14 +118,16 @@ class SiteStyleTests(unittest.TestCase):
             "设计令牌之外的硬编码颜色必须收回 :root",
         )
 
+    @ac("AC-001-3")
     def test_mobile_rules(self):
-        """[AC-001-3] 窄屏不能出现横向滚动。"""
+        """窄屏不能出现横向滚动。"""
         self.assertIn("overflow-x: clip", self.css)
         self.assertIn("@media (max-width: 720px)", self.css)
         self.assertNotIn("100vw", self.css)
 
+    @ac("AC-002-4")
     def test_reduced_motion(self):
-        """[AC-002-4] 必须尊重系统减少动态效果设置。"""
+        """必须尊重系统减少动态效果设置。"""
         self.assertIn("@media (prefers-reduced-motion: reduce)", self.css)
         reduced = self.css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
         self.assertIn("animation: none", reduced)
@@ -138,8 +145,9 @@ class SiteInteractionTests(unittest.TestCase):
         self.html = read_site("index.html")
         self.css = read_site("styles.css")
 
+    @ac("AC-002-1")
     def test_clipboard_feedback(self):
-        """[AC-002-1] 复制必须有成功与失败反馈，并在 2 秒恢复。"""
+        """复制必须有成功与失败反馈，并在 2 秒恢复。"""
         self.assertIn("navigator.clipboard", self.js)
         self.assertIn("execCommand", self.js)
         self.assertIn("已复制", self.js)
@@ -147,8 +155,9 @@ class SiteInteractionTests(unittest.TestCase):
         self.assertIn("setTimeout", self.js)
         self.assertIn("2000", self.js)
 
+    @ac("AC-002-2")
     def test_no_js_content(self):
-        """[AC-002-2] 正文与命令必须在 HTML 中，复制按钮默认隐藏。"""
+        """正文与命令必须在 HTML 中，复制按钮默认隐藏。"""
         self.assertIn("python -m sdd resume --json", self.html)
         self.assertIn("<pre><code>", self.html)
         self.assertIn(".copy {", self.css)
@@ -156,8 +165,9 @@ class SiteInteractionTests(unittest.TestCase):
         self.assertIn("display: none", copy_block)
         self.assertIn('classList.add("js")', self.js)
 
+    @ac("AC-002-3")
     def test_aria_hooks(self):
-        """[AC-002-3] 菜单、当前区块与动效降级必须可被辅助技术感知。"""
+        """菜单、当前区块与动效降级必须可被辅助技术感知。"""
         self.assertIn('setAttribute("aria-expanded"', self.js)
         self.assertIn("Escape", self.js)
         self.assertIn("aria-current", self.js)
@@ -171,8 +181,9 @@ class PagesWorkflowTests(unittest.TestCase):
         )
         self.html = read_site("index.html")
 
+    @ac("AC-005-1")
     def test_uploads_site_only(self):
-        """[AC-005-1] 只允许把 site/ 作为 Pages 制品。"""
+        """只允许把 site/ 作为 Pages 制品。"""
         self.assertIn("actions/upload-pages-artifact@", self.workflow)
         self.assertIn("path: ./site", self.workflow)
         self.assertNotIn("path: ./docs", self.workflow)
@@ -189,8 +200,9 @@ class PagesWorkflowTests(unittest.TestCase):
         self.assertIn("branches: [main]", self.workflow)
         self.assertIn("needs: build", self.workflow)
 
+    @ac("AC-005-2")
     def test_relative_site_assets(self):
-        """[AC-005-2] 子路径部署下不能出现根路径资源。"""
+        """子路径部署下不能出现根路径资源。"""
         for reference in re.findall(r'(?:src|href)="([^"]+)"', self.html):
             if reference.startswith(("http://", "https://", "#", "mailto:")):
                 continue
@@ -203,8 +215,9 @@ class ReadmeTests(unittest.TestCase):
         self.lines = self.text.splitlines()
         self.head = "\n".join(self.lines[:40])
 
+    @ac("AC-003-1")
     def test_header(self):
-        """[AC-003-1] 前 40 行必须有名称、定位、徽章和两个入口。"""
+        """前 40 行必须有名称、定位、徽章和两个入口。"""
         for expected in (
             "SDD Kit",
             "把 SDD 装进仓库",
@@ -217,8 +230,9 @@ class ReadmeTests(unittest.TestCase):
             self.assertIn(expected, self.head)
         self.assertGreaterEqual(self.head.count("img.shields.io"), 3)
 
+    @ac("AC-003-2")
     def test_quickstart(self):
-        """[AC-003-2] 接入、恢复、验证三条路径必须在同一节。"""
+        """接入、恢复、验证三条路径必须在同一节。"""
         for expected in (
             "python bootstrap.py",
             "python -m sdd resume --json",
@@ -227,8 +241,9 @@ class ReadmeTests(unittest.TestCase):
         ):
             self.assertIn(expected, self.text)
 
+    @ac("AC-003-3")
     def test_doc_nav(self):
-        """[AC-003-3] 深文档入口必须齐全。"""
+        """深文档入口必须齐全。"""
         for expected in (
             "docs/GUIDE.md",
             "ARCHITECTURE.md",
@@ -240,8 +255,9 @@ class ReadmeTests(unittest.TestCase):
         ):
             self.assertIn(expected, self.text)
 
+    @ac("AC-003-4")
     def test_license_section(self):
-        """[AC-003-4] 已声明 Apache-2.0 时，README 指向 LICENSE 并展示许可证徽章。"""
+        """已声明 Apache-2.0 时，README 指向 LICENSE 并展示许可证徽章。"""
         self.assertIn("许可证", self.text)
         self.assertIn("Apache License 2.0", self.text)
         self.assertIn("LICENSE", self.text)
@@ -253,8 +269,9 @@ class ReadmeTests(unittest.TestCase):
     def test_readme_is_a_front_page(self):
         self.assertLess(len(self.lines), 320)
 
+    @ac("AC-003-5")
     def test_demo_artifacts_and_zero_install(self):
-        """[AC-003-5] README 必须有真实演示、工件片段和可复制的接入路径。"""
+        """README 必须有真实演示、工件片段和可复制的接入路径。"""
         for expected in (
             "## 60 秒演示",
             "## 真实工件",
@@ -298,8 +315,9 @@ class GuideTests(unittest.TestCase):
     def setUp(self):
         self.guide = (KIT_ROOT / "docs" / "GUIDE.md").read_text(encoding="utf-8")
 
+    @ac("AC-004-1")
     def test_all_sections(self):
-        """[AC-004-1] 原 README 的 16 个一级章节必须全部保留。"""
+        """原 README 的 16 个一级章节必须全部保留。"""
         for section in (
             "三条硬约束",
             "先回答几个关键问题",
@@ -321,8 +339,9 @@ class GuideTests(unittest.TestCase):
             self.assertIn(section, self.guide)
         self.assertGreaterEqual(self.guide.count("\n## "), 16)
 
+    @ac("AC-004-2")
     def test_commands_preserved(self):
-        """[AC-004-2] 迁移只动标题，不改命令文本。"""
+        """迁移只动标题，不改命令文本。"""
         for command in (
             "python bootstrap.py --target",
             "python -m sdd resume --json",
@@ -335,8 +354,9 @@ class GuideTests(unittest.TestCase):
 
 
 class LinkTests(unittest.TestCase):
+    @ac("AC-004-3")
     def test_relative_links(self):
-        """[AC-004-3] README 与 GUIDE 的相对链接必须真实存在。"""
+        """README 与 GUIDE 的相对链接必须真实存在。"""
         checked = 0
         for name in ("README.md", "docs/GUIDE.md"):
             path = KIT_ROOT / name
@@ -371,8 +391,9 @@ class AboutTests(unittest.TestCase):
         owner, repo = remote.group(1), remote.group(2)
         self.pages_url = f"https://{owner.lower()}.github.io/{repo}/"
 
+    @ac("AC-005-3")
     def test_about_material(self):
-        """[AC-005-3] Description、Topics、Homepage 三项素材齐全。"""
+        """Description、Topics、Homepage 三项素材齐全。"""
         for heading in ("Description", "Topics", "Homepage"):
             self.assertIn(heading, self.text)
         self.assertIn("SDD-L2", self.text)
@@ -385,8 +406,9 @@ class AboutTests(unittest.TestCase):
         ):
             self.assertIn(topic, self.text)
 
+    @ac("AC-005-4")
     def test_homepage_matches_pages(self):
-        """[AC-005-4] 文档中的 Homepage 必须等于该仓库的默认 Pages 地址。"""
+        """文档中的 Homepage 必须等于该仓库的默认 Pages 地址。"""
         self.assertIn(self.pages_url, self.text)
 
 

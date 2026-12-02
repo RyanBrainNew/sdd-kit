@@ -175,6 +175,11 @@ python -m sdd check --all --stage ci --check-git
 python -m sdd repos check --json
 ```
 
+测试用 `from sdd.testing import ac` 的 `@ac("AC-...")` 装饰器标记覆盖；可一次传
+多个 AC 或叠加。`check` / `trace` 只做 AST 扫描，不 import 测试模块。旧测试的
+docstring / `#` 注释 AC 字面量仍可用，但会输出 `legacy` warning；迁移与 AST
+识别规则见 `docs/GUIDE.md` 的“测试与 AC 标记”。
+
 `explorer`（别名 `explore`）是只读观察，不参与阶段和 Gate：默认扫描当前目录，
 `--repo` 可重复或 `--workspace` 读取 JSON 多仓清单；不写 `state.json` /
 `events.jsonl`，默认不写文件，只有 `--out` 写报告。每条技术栈、入口、测试、

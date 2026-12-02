@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from sdd.testing import ac
 
 try:
     from test_sdd import SPEC_TEXT
@@ -154,8 +155,8 @@ class UpgradeTestBase(unittest.TestCase):
 
 
 class UpgradeWorkflowTests(UpgradeTestBase):
+    @ac("AC-001-1")
     def test_upgrade_same_preset_version(self):
-        # [AC-001-1]
         self.new_spec()
         self.approve()
         self.set_standard_version(2)
@@ -171,8 +172,8 @@ class UpgradeWorkflowTests(UpgradeTestBase):
             payload["to"]["digest"],
         )
 
+    @ac("AC-001-2")
     def test_reject_same_version(self):
-        # [AC-001-2]
         self.new_spec()
         self.approve()
         before = self.file_hashes(["state.json", "workflow.json"])
@@ -180,8 +181,8 @@ class UpgradeWorkflowTests(UpgradeTestBase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(before, self.file_hashes(["state.json", "workflow.json"]))
 
+    @ac("AC-001-3")
     def test_reject_missing_preset_and_version(self):
-        # [AC-001-3]
         self.new_spec()
         self.approve()
         _, result = self.upgrade("l2-missing@1", expect=None)
@@ -190,8 +191,8 @@ class UpgradeWorkflowTests(UpgradeTestBase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.state()["workflow"]["version"], 1)
 
+    @ac("AC-001-4")
     def test_cross_preset_and_downgrade_rules(self):
-        # [AC-001-4]
         self.new_spec()
         self.approve()
         payload, _ = self.upgrade("l2-strict@1")
@@ -218,8 +219,8 @@ class UpgradeWorkflowTests(UpgradeTestBase):
         history = self.state()["workflow_history"][-1]
         self.assertEqual(history["design_change"], "ADR-002")
 
+    @ac("AC-001-5")
     def test_reject_without_human_and_merged(self):
-        # [AC-001-5]
         self.new_spec()
         self.approve()
         before = self.file_hashes(["state.json", "workflow.json"])
@@ -253,8 +254,8 @@ class UpgradeWorkflowTests(UpgradeTestBase):
         _, result = self.upgrade("l2-standard@2", expect=None)
         self.assertNotEqual(result.returncode, 0)
 
+    @ac("AC-004-3")
     def test_status_after_upgrade(self):
-        # [AC-004-3]
         self.new_spec()
         self.approve()
         self.set_standard_version(2)
@@ -266,8 +267,8 @@ class UpgradeWorkflowTests(UpgradeTestBase):
 
 
 class UpgradeAuditTests(UpgradeTestBase):
+    @ac("AC-002-1")
     def test_upgrade_history_fields(self):
-        # [AC-002-1]
         self.new_spec()
         self.approve()
         self.set_standard_version(2)
@@ -283,8 +284,8 @@ class UpgradeAuditTests(UpgradeTestBase):
         self.assertEqual(entry["approver"], "Tester <tester@example.com>")
         self.assertEqual(entry["reason"], "统一到新门禁")
 
+    @ac("AC-002-2")
     def test_upgrade_keeps_artifacts(self):
-        # [AC-002-2]
         self.new_spec()
         self.approve()
         names = ["spec.md", "design.md", "tasks.md", "verification.md", "gates.md"]
@@ -293,8 +294,8 @@ class UpgradeAuditTests(UpgradeTestBase):
         self.upgrade("l2-standard@2")
         self.assertEqual(before, self.file_hashes(names))
 
+    @ac("AC-002-3")
     def test_failed_upgrade_keeps_snapshot(self):
-        # [AC-002-3]
         self.new_spec()
         self.approve()
         before = self.file_hashes(["state.json", "workflow.json"])
@@ -314,15 +315,15 @@ class UpgradeGateTests(UpgradeTestBase):
         self.set_standard_version(2)
         return self.upgrade("l2-standard@2")
 
+    @ac("AC-003-1")
     def test_upgrade_records_pending_gates(self):
-        # [AC-003-1]
         payload, _ = self._upgrade_with_missing_gate()
         self.assertEqual(payload["pending_gates"], ["G1"])
         entry = self.state()["workflow_history"][-1]
         self.assertEqual(entry["pending_gates"], ["G1"])
 
+    @ac("AC-003-2")
     def test_inbox_lists_pending_gate(self):
-        # [AC-003-2]
         self._upgrade_with_missing_gate()
         payload, _ = self.run_cli("inbox")
         items = [
@@ -334,8 +335,8 @@ class UpgradeGateTests(UpgradeTestBase):
         self.assertEqual(len(items), 1)
         self.assertIn("check", items[0]["command"])
 
+    @ac("AC-003-3")
     def test_pending_gate_disappears_after_pass(self):
-        # [AC-003-3]
         self._upgrade_with_missing_gate()
         reports = self.root / "sdd" / "reports" / SPEC_ID
         source = reports / "gate0-report.md"
@@ -353,14 +354,14 @@ class UpgradeGateTests(UpgradeTestBase):
 
 
 class UpgradeBoundaryTests(unittest.TestCase):
+    @ac("AC-004-1")
     def test_mcp_does_not_expose_upgrade(self):
-        # [AC-004-1]
         source = (KIT_ROOT / "sdd" / "mcp" / "server.py").read_text(encoding="utf-8")
         self.assertNotIn("upgrade_workflow", source)
         self.assertNotIn("upgrade-workflow", source)
 
+    @ac("AC-004-2")
     def test_release_metadata(self):
-        # [AC-004-2]
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(encoding="utf-8").strip()
         manifest = json.loads(
             (KIT_ROOT / "sdd" / "manifest.json").read_text(encoding="utf-8")

@@ -7,7 +7,9 @@ machine remains ``sdd/scripts/sdd.py``.
 from __future__ import annotations
 
 import ast
+import io
 import re
+import tokenize
 from typing import Any, Iterable
 
 
@@ -942,6 +944,95 @@ TEST_PATH_RE = re.compile(
 
 AC_ID_RE = re.compile(r"\bAC-\d{3}-[1-9]\d*\b")
 
+AC_DECORATOR_NAMES = {"ac", "sdd_ac"}
+
+
+def _ac_string_values(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        values: list[str] = []
+        for item in node.elts:
+            values.extend(_ac_string_values(item))
+        return values
+    return []
+
+
+def decorator_ac_markers(node: ast.AST) -> tuple[set[str], set[str]]:
+    """Read ``@ac(...)`` / ``@sdd_ac(...)`` markers from an AST node.
+
+    Returns ``(valid_ac_ids, invalid_strings)``. Nothing is imported or
+    executed; only decorator call arguments are inspected.
+    """
+
+    valid: set[str] = set()
+    invalid: set[str] = set()
+    for decorator in getattr(node, "decorator_list", []):
+        if not isinstance(decorator, ast.Call):
+            continue
+        function = decorator.func
+        if isinstance(function, ast.Name):
+            name = function.id
+        elif isinstance(function, ast.Attribute):
+            name = function.attr
+        else:
+            continue
+        if name not in AC_DECORATOR_NAMES:
+            continue
+        raw: list[str] = []
+        for argument in decorator.args:
+            raw.extend(_ac_string_values(argument))
+        for keyword in decorator.keywords:
+            if keyword.arg in {"ac", "acs", "id", "ids"}:
+                raw.extend(_ac_string_values(keyword.value))
+        for value in raw:
+            found = AC_ID_RE.findall(value)
+            if found:
+                valid.update(found)
+            elif value.strip():
+                invalid.add(value.strip())
+    return valid, invalid
+
+
+def _comment_ac_tags(text: str, start: int, end: int) -> set[str]:
+    tags: set[str] = set()
+    try:
+        tokens = tokenize.generate_tokens(io.StringIO(text).readline)
+        for token in tokens:
+            if token.type != tokenize.COMMENT:
+                continue
+            if start <= token.start[0] <= end:
+                tags.update(AC_ID_RE.findall(token.string))
+    except (IndentationError, tokenize.TokenError):
+        for line in text.splitlines()[start - 1 : end]:
+            if "#" in line:
+                tags.update(AC_ID_RE.findall(line.split("#", 1)[1]))
+    return tags
+
+
+def legacy_ac_tags(text: str, node: ast.AST) -> set[str]:
+    """Return AC ids still carried as docstring or comment literals."""
+
+    tags = set(AC_ID_RE.findall(ast.get_docstring(node, clean=False) or ""))
+    start = int(getattr(node, "lineno", 1))
+    end = int(getattr(node, "end_lineno", start) or start)
+    tags.update(_comment_ac_tags(text, start, end))
+    return tags
+
+
+def test_ac_annotations(text: str, node: ast.AST) -> dict[str, Any]:
+    """Structured AC annotations for one test function."""
+
+    marked, invalid = decorator_ac_markers(node)
+    legacy = legacy_ac_tags(text, node)
+    effective = marked if marked else legacy
+    return {
+        "marked_acs": sorted(marked),
+        "legacy_acs": sorted(legacy),
+        "invalid_ac_markers": sorted(invalid),
+        "acs": sorted(effective),
+    }
+
 
 def is_code_path(path: str) -> bool:
     normalized = path.replace("\\", "/").strip()
@@ -1055,12 +1146,16 @@ def scan_test_definitions(
                 source = ast.get_source_segment(text, node) or ""
                 if not _has_executable_assertion(source):
                     return
+                annotations = test_ac_annotations(text, node)
                 record = {
                     "name": node.name,
                     "normalized": normalize_test_name(node.name),
                     "class": owner,
                     "path": relative,
-                    "acs": sorted(set(AC_ID_RE.findall(source))),
+                    "acs": annotations["acs"],
+                    "marked_acs": annotations["marked_acs"],
+                    "legacy_acs": annotations["legacy_acs"],
+                    "invalid_ac_markers": annotations["invalid_ac_markers"],
                 }
                 definitions[node.name] = record
                 definitions.setdefault(record["normalized"], record)
@@ -1163,6 +1258,9 @@ def scan_test_definitions(
                 "class": owner,
                 "path": relative,
                 "acs": sorted(set(AC_ID_RE.findall(body))),
+                "marked_acs": [],
+                "legacy_acs": sorted(set(AC_ID_RE.findall(body))),
+                "invalid_ac_markers": [],
             }
             definitions[method] = record
             definitions.setdefault(record["normalized"], record)

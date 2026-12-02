@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from sdd.scripts import sdd as sdd_module
+from sdd.testing import ac
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -250,8 +251,9 @@ class TraceabilityTests(EvolutionTestBase):
 
 
 class GateRegistryTests(EvolutionTestBase):
+    @ac("AC-001-4", "AC-006-1")
     def test_registry_and_gate_output(self):
-        """[AC-001-4] [AC-006-1] Gate 注册表、报告分组与稳定检查 ID。"""
+        """Gate 注册表、报告分组与稳定检查 ID。"""
         spec_id = self.new_spec()
         self.write_spec(spec_id)
         checked = self.run_json(
@@ -291,8 +293,9 @@ class GateRegistryTests(EvolutionTestBase):
         ).read_text(encoding="utf-8")
         self.assertIn("G1-04", g1)
 
+    @ac("AC-006-3")
     def test_block_cannot_complete(self):
-        """[AC-006-3] 强制项失败时阻断状态迁移。"""
+        """强制项失败时阻断状态迁移。"""
         spec_id = self.new_spec()
         self.write_spec(spec_id, feat="FEAT-999")
         blocked = self.run_sdd(
@@ -446,16 +449,18 @@ class ContextBundleTests(EvolutionTestBase):
         self.assertEqual(first["requirements"]["acs"], [])
         self.assertEqual(before, after)
 
+    @ac("AC-003-5")
     def test_context_scope_guard(self):
-        """[AC-003-5] 超出允许范围时必须停止并扩大范围。"""
+        """超出允许范围时必须停止并扩大范围。"""
         spec_id = self.implementation_spec()
         bundle = self.next_payload(spec_id)["context_bundle"]
         self.assertIn("不得静默扩大", bundle["scope_policy"])
         self.assertIn("docs/specs", " ".join(bundle["exclude"]))
         self.assertIn("tests/test_order.py", bundle["allowed_paths"])
 
+    @ac("AC-009-2", "AC-009-4")
     def test_context_patterns(self):
-        """[AC-009-2] [AC-009-4] 适用 Fix Pattern 自动带入，未验证模式只作参考。"""
+        """适用 Fix Pattern 自动带入，未验证模式只作参考。"""
         spec_id = self.implementation_spec()
         self.write(
             "docs/knowledge/patterns/FP-001.md",
@@ -589,8 +594,9 @@ class OrderServiceTest(unittest.TestCase):
             )
         return spec_id
 
+    @ac("AC-004-5")
     def test_verify_records_and_g5_blocks(self):
-        """[AC-004-5] 非零退出码或未执行命令不能作为 PASS 证据。"""
+        """非零退出码或未执行命令不能作为 PASS 证据。"""
         spec_id = self.reach_verifying()
         blocked = self.run_json(
             "check", "--spec", spec_id, "--stage", "verify", "--json", expect=1
@@ -624,8 +630,9 @@ class OrderServiceTest(unittest.TestCase):
         )
         self.assertTrue(checked["ok"], checked)
 
+    @ac("AC-004-4")
     def test_fake_test_and_ac_tag(self):
-        """[AC-004-4] 注释或空测试中的 AC 标签不计为覆盖。"""
+        """注释或空测试中的 AC 标签不计为覆盖。"""
         spec_id = self.reach_verifying()
         self.write_passing_test(
             body="""class OrderServiceTest:
@@ -704,8 +711,9 @@ class ProfileTests(EvolutionTestBase):
             json.dumps(data, ensure_ascii=False, indent=2) + "\n",
         )
 
+    @ac("AC-010-3")
     def test_profile_v2_and_refactor(self):
-        """[AC-010-3] 旧 JSON 字段兼容与新 Profile 预设生效。"""
+        """旧 JSON 字段兼容与新 Profile 预设生效。"""
         validated = json.loads(
             self.run_module(
                 "workflow",
@@ -760,8 +768,9 @@ class ProfileTests(EvolutionTestBase):
         )
         self.assertIn("public_api_break", blocked.stderr + blocked.stdout)
 
+    @ac("AC-005-5", "AC-010-1")
     def test_profile_errors_and_snapshot(self):
-        """[AC-005-5] [AC-010-1] 安全必需检查不可移除，旧快照继续运行。"""
+        """安全必需检查不可移除，旧快照继续运行。"""
         profile = self.profile_copy()
         cases = []
 
@@ -917,8 +926,9 @@ class OrderServiceTest(unittest.TestCase):
         self.assertEqual(state["state"], "VERIFYING")
         return spec_id
 
+    @ac("AC-004-6", "AC-006-2", "AC-006-4", "AC-006-5")
     def test_warn_and_waiver_lifecycle(self):
-        """[AC-004-6] [AC-006-2] [AC-006-4] [AC-006-5] warn、豁免字段、到期与范围。"""
+        """warn、豁免字段、到期与范围。"""
         spec_id = self.reach_docs_verifying()
         blocked = self.run_json(
             "check", "--spec", spec_id, "--stage", "verify", "--json", expect=1
@@ -1028,8 +1038,9 @@ class OrderServiceTest(unittest.TestCase):
         self.assertEqual(by_id["G5-09"]["result"], "block")
         self.assertNotIn("waiver_id", by_id["G5-09"])
 
+    @ac("AC-006-6")
     def test_security_redline(self):
-        """[AC-006-6] 安全红线检查拒绝人工豁免。"""
+        """安全红线检查拒绝人工豁免。"""
         spec_id = self.new_spec()
         rejected = self.run_sdd(
             "waive",
@@ -1180,8 +1191,9 @@ class OrderServiceTest(unittest.TestCase):
         self.run_sdd("start", "--spec", spec_id, "--task", "T-001")
         return spec_id
 
+    @ac("AC-007-1", "AC-007-4", "AC-007-6")
     def test_overlays_and_review_policy(self):
-        """[AC-007-1] [AC-007-4] [AC-007-6] overlay 选择、无 finding 声明与边界。"""
+        """overlay 选择、无 finding 声明与边界。"""
         self.assertTrue(
             sdd_module.review_required_for({}, {"risk": "medium"})
         )
@@ -1252,8 +1264,9 @@ class OrderServiceTest(unittest.TestCase):
             errors,
         )
 
+    @ac("AC-007-3", "AC-007-4")
     def test_review_required(self):
-        """[AC-007-3] [AC-007-4] medium/high 风险强制独立 Review。"""
+        """medium/high 风险强制独立 Review。"""
         spec_id = self.reach_g4()
         next_payload = self.run_json("next", "--spec", spec_id, "--json")
         overlays = {
@@ -1307,8 +1320,9 @@ class OrderServiceTest(unittest.TestCase):
             checked["errors"],
         )
 
+    @ac("AC-007-2", "AC-007-5")
     def test_review_findings_and_overlays(self):
-        """[AC-007-2] [AC-007-5] finding 九字段校验与三类 overlay 结构。"""
+        """finding 九字段校验与三类 overlay 结构。"""
         spec_id = self.reach_g4(["src/order.py"])
         self.write(
             f"docs/specs/{spec_id}/verification.md",
@@ -1430,8 +1444,9 @@ status: verified
 CHK-001：运行人工 G4 缺 Review 回归测试，必须被阻断。
 """
 
+    @ac("AC-008-1", "AC-008-2", "AC-008-3", "AC-008-5", "AC-009-1", "AC-009-3")
     def test_knowledge_index_and_pattern(self):
-        """[AC-008-1] [AC-008-2] [AC-008-3] [AC-008-5] [AC-009-3] 知识记录与 Pattern 闭环。"""
+        """知识记录与 Pattern 闭环。"""
         spec_id = self.implementation_spec()
         tasks_path = f"docs/specs/{spec_id}/tasks.md"
         tasks = (self.root / tasks_path).read_text(encoding="utf-8")
@@ -1477,8 +1492,9 @@ CHK-001：运行人工 G4 缺 Review 回归测试，必须被阻断。
             invalid["errors"],
         )
 
+    @ac("AC-008-4")
     def test_conflict_blocks(self):
-        """[AC-008-4] 未解决冲突阻断相关任务。"""
+        """未解决冲突阻断相关任务。"""
         spec_id = self.implementation_spec()
         self.write(
             "docs/knowledge/index.md",
@@ -1496,8 +1512,9 @@ CHK-001：运行人工 G4 缺 Review 回归测试，必须被阻断。
 
 
 class MetricsTests(EvidenceTests):
+    @ac("AC-006-7", "AC-009-5", "AC-010-2")
     def test_metrics_and_audit(self):
-        """[AC-006-7] [AC-009-5] [AC-010-2] 指标、审计回放与迁移事件。"""
+        """指标、审计回放与迁移事件。"""
         spec_id = self.implementation_spec()
         events_payload = self.run_json(
             "events", "--spec", spec_id, "--json"
@@ -1636,8 +1653,9 @@ class DocsReleaseTests(unittest.TestCase):
         self.assertIn("Tests.test_metrics_and_audit", text)
         self.assertIn("docs/STANDARD-CONFORMANCE.md", self.read("README.md"))
 
+    @ac("AC-010-4", "AC-010-5", "AC-010-6")
     def test_agent_loop_and_version(self):
-        """[AC-010-4] [AC-010-5] [AC-010-6] 版本、manifest、全量验收与单动作协议。"""
+        """版本、manifest、全量验收与单动作协议。"""
         version = self.read("sdd/VERSION").strip()
         init_text = self.read("sdd/__init__.py")
         state_text = self.read("sdd/scripts/sdd.py")

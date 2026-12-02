@@ -1509,6 +1509,7 @@ PROTECTED_FILES = (
     "sdd/doctor.py",
     "sdd/explorer.py",
     "sdd/skills.py",
+    "sdd/testing.py",
     "sdd/view.py",
     "sdd/agent-block.md",
     "sdd/agent-contract.md",
