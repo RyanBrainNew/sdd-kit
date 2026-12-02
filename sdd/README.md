@@ -291,6 +291,8 @@ Agent 在写 Spec/Design 前先读：
 | 还有 TODO/占位符 | 补完工件，不要删检查 |
 | 有 `[NEEDS CLARIFICATION]` | 停下问一个具体问题 |
 | Hook 不生效 | `git config core.hooksPath .githooks` |
+| pre-push 被阻断 | 按输出修复 `python -m sdd check --all --stage ci --check-git`；不要用 `--no-verify` 绕过 |
+| `hooks.log` 不存在 | 执行一次提交或推送触发 hook；仍为空时用 `sdd doctor` 检查 hooks 是否实际生效 |
 | commit-msg 拒绝既有格式 | 确认是否应加 trailer；既有约定可执行 `sdd init --commit-msg-mode loose`，不要用 `--no-verify` |
 | 测试命令为空 | 重新执行 `sdd init`（不传 `--test-command`）让 explorer 探测，或手动配置 `sdd/config.json` 的 `test_commands` |
 | Agent 想改 `state.json` | 拒绝；改用 `submit` / `submit-task` / `block` |

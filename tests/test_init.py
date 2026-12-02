@@ -506,6 +506,7 @@ class InitCliTest(unittest.TestCase):
         self.assertTrue(github.is_file())
         self.assertTrue((target / ".githooks" / "pre-commit").is_file())
         self.assertTrue((target / ".githooks" / "commit-msg").is_file())
+        self.assertTrue((target / ".githooks" / "pre-push").is_file())
 
         github.write_text("# custom workflow\n", encoding="utf-8")
         payload, _ = self.run_init(target, "--ci", "github")
@@ -520,6 +521,13 @@ class InitCliTest(unittest.TestCase):
         payload, _ = self.run_init(target, "--ci", "gitlab")
         self.assertTrue(payload["ok"])
         self.assertTrue((target / ".gitlab-ci.yml").is_file())
+
+    def test_no_hooks_skips_pre_push_install(self):
+        target = self.base / "nohooks"
+        target.mkdir()
+        payload, _ = self.run_init(target, "--no-hooks")
+        self.assertTrue(payload["ok"])
+        self.assertFalse((target / ".githooks" / "pre-push").exists())
 
     def test_no_agent_skips_agents_and_verify_agent(self):
         target = self.base / "agentless"

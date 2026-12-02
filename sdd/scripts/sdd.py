@@ -94,8 +94,10 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.14.2"
+VERSION = "0.14.3"
 EVENT_SCHEMA = 2
+HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
+HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
 
 SPEC_SECTIONS = (
     ("元数据", "Metadata"),
@@ -9431,7 +9433,8 @@ def command_verify(
             result = subprocess.run(
                 command,
                 cwd=root,
-                shell=True,
+                # config.test_commands 是仓库声明的 shell 命令，只有此处允许。
+                shell=True,  # nosec B602
                 text=True,
                 encoding="utf-8",
                 errors="replace",
@@ -10828,7 +10831,7 @@ def command_init(
     if args.hooks:
         hooks_dir = root / ".githooks"
         hooks_dir.mkdir(exist_ok=True)
-        for name in ("pre-commit", "commit-msg"):
+        for name in HOOK_NAMES:
             source = root / "sdd" / "hooks" / name
             target = hooks_dir / name
             relative = target.relative_to(root).as_posix()
@@ -11014,7 +11017,45 @@ def git_show(root: Path, path: str) -> str:
     return result.stdout
 
 
-def hook_pre_commit(root: Path, config: dict[str, Any]) -> int:
+def hook_log_path(root: Path) -> Path:
+    return root / HOOK_LOG_RELATIVE
+
+
+def hook_reason_summary(messages: Iterable[str], limit: int = 240) -> str:
+    items = [
+        " ".join(str(message).split())
+        for message in messages
+        if str(message).strip()
+    ]
+    if not items:
+        return "no details"
+    summary = items[0]
+    if len(items) > 1:
+        summary += f"（另有 {len(items) - 1} 项）"
+    if len(summary) > limit:
+        summary = summary[: limit - 1] + "…"
+    return summary
+
+
+def append_hook_log(
+    root: Path, hook_name: str, result: str, reason: str
+) -> None:
+    path = hook_log_path(root)
+    line = "\t".join(
+        (now(), hook_name, result, hook_reason_summary([reason]))
+    )
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        # 日志写失败不能改变 hook 的放行/拦截结论。
+        pass
+
+
+def hook_pre_commit(
+    root: Path, config: dict[str, Any]
+) -> tuple[int, str]:
     if not (root / ".git").exists():
         raise SddError("pre-commit hook 需要 Git 仓库")
     paths = staged_paths(root)
@@ -11065,9 +11106,9 @@ def hook_pre_commit(root: Path, config: dict[str, Any]) -> int:
     if errors:
         for error in errors:
             print(f"[SDD][BLOCK] {error}", file=sys.stderr)
-        return 1
+        return 1, hook_reason_summary(errors)
     print("[SDD][PASS] pre-commit 检查通过")
-    return 0
+    return 0, "pre-commit 检查通过"
 
 
 COMMIT_HEADER_RE = re.compile(
@@ -11084,7 +11125,9 @@ LOOSE_COMMIT_HEADER_RE = re.compile(
 )
 
 
-def hook_commit_msg(root: Path, config: dict[str, Any], message_file: str) -> int:
+def hook_commit_msg(
+    root: Path, config: dict[str, Any], message_file: str
+) -> tuple[int, str]:
     path = Path(message_file)
     if not path.is_absolute():
         path = root / path
@@ -11155,21 +11198,88 @@ def hook_commit_msg(root: Path, config: dict[str, Any], message_file: str) -> in
     if errors:
         for error in errors:
             print(f"[SDD-COMMIT][BLOCK] {error}", file=sys.stderr)
-        return 1
+        return 1, hook_reason_summary(errors)
     print("[SDD-COMMIT][PASS] commit message 检查通过")
-    return 0
+    return 0, "commit message 检查通过"
+
+
+def hook_pre_push(
+    root: Path, config: dict[str, Any]
+) -> tuple[int, str]:
+    if not (root / ".git").exists():
+        raise SddError("pre-push hook 需要 Git 仓库")
+    script = root / "sdd" / "scripts" / "sdd.py"
+    if not script.is_file():
+        raise SddError(f"找不到 SDD 核心脚本：{script}")
+    command = [
+        sys.executable,
+        str(script),
+        "--root",
+        str(root),
+        "check",
+        "--all",
+        "--stage",
+        "ci",
+        "--check-git",
+    ]
+    env = os.environ.copy()
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    completed = subprocess.run(
+        command,
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    if completed.stdout:
+        sys.stdout.write(completed.stdout)
+    if completed.stderr:
+        sys.stderr.write(completed.stderr)
+    if completed.returncode == 0:
+        return 0, "check --all --stage ci --check-git 通过"
+    output = [
+        line.strip()
+        for line in (completed.stdout + "\n" + completed.stderr).splitlines()
+        if line.strip()
+    ]
+    reasons = [line for line in output if line.startswith("- ")]
+    if not reasons:
+        reasons = [line for line in output if "failed" in line.lower()]
+    code = completed.returncode if completed.returncode > 0 else 1
+    return code, hook_reason_summary(
+        reasons or output or [f"check exited {completed.returncode}"]
+    )
 
 
 def command_hook(
     args: argparse.Namespace, root: Path, config: dict[str, Any]
 ) -> int:
-    if args.hook_name == "pre-commit":
-        return hook_pre_commit(root, config)
-    if args.hook_name == "commit-msg":
-        if not args.message_file:
-            raise SddError("commit-msg hook 需要 --message-file")
-        return hook_commit_msg(root, config, args.message_file)
-    raise SddError(f"未知 hook：{args.hook_name}")
+    hook_name = args.hook_name
+    try:
+        if hook_name == "pre-commit":
+            code, reason = hook_pre_commit(root, config)
+        elif hook_name == "commit-msg":
+            if not args.message_file:
+                raise SddError("commit-msg hook 需要 --message-file")
+            code, reason = hook_commit_msg(
+                root, config, args.message_file
+            )
+        elif hook_name == "pre-push":
+            code, reason = hook_pre_push(root, config)
+        else:
+            raise SddError(f"未知 hook：{hook_name}")
+    except SddError as exc:
+        append_hook_log(root, hook_name, "block", str(exc))
+        raise
+    append_hook_log(
+        root,
+        hook_name,
+        "pass" if code == 0 else "block",
+        reason,
+    )
+    return code
 
 
 def workflow_error_path(message: str) -> str:
@@ -11631,7 +11741,7 @@ def build_parser() -> argparse.ArgumentParser:
     l.set_defaults(func=command_recall_list)
 
     p = sub.add_parser("hook", help="run repository git hooks")
-    p.add_argument("hook_name", choices=["pre-commit", "commit-msg"])
+    p.add_argument("hook_name", choices=list(HOOK_NAMES))
     p.add_argument("--message-file", default=None)
     p.set_defaults(func=command_hook)
 

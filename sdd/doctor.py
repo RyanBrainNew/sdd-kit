@@ -10,6 +10,10 @@ from typing import Any
 from .agents import BEGIN_MARKER, END_MARKER
 
 
+HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
+HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
+
+
 def _git(root: Path, *args: str) -> tuple[bool, str]:
     try:
         completed = subprocess.run(
@@ -109,7 +113,7 @@ def _check_hooks(root: Path) -> dict[str, str]:
     if not hooks_dir.is_absolute():
         hooks_dir = root / hooks_dir
     missing = [
-        name for name in ("pre-commit", "commit-msg")
+        name for name in HOOK_NAMES
         if not (hooks_dir / name).is_file()
     ]
     if missing:
@@ -124,8 +128,55 @@ def _check_hooks(root: Path) -> dict[str, str]:
         "hooks",
         "hooks 生效",
         "ok",
-        f"core.hooksPath={value}，pre-commit 与 commit-msg 均存在。",
+        f"core.hooksPath={value}，pre-commit、commit-msg 与 pre-push 均存在。",
         "无需修复。",
+    )
+
+
+def _check_hook_log(root: Path) -> dict[str, str]:
+    log_path = root / HOOK_LOG_RELATIVE
+    if log_path.is_file():
+        try:
+            lines = [
+                line for line in log_path.read_text(
+                    encoding="utf-8", errors="replace"
+                ).splitlines()
+                if line.strip()
+            ]
+        except OSError:
+            lines = []
+        if lines:
+            return _check(
+                "hooks-log",
+                "hook 日志",
+                "ok",
+                "已有 hook 放行/拦截记录；最后一条："
+                + lines[-1][:160],
+                "无需修复。",
+            )
+    ok, value = _git(root, "config", "--get", "core.hooksPath")
+    hooks_dir = Path(value).expanduser() if ok and value else root / ".githooks"
+    if not hooks_dir.is_absolute():
+        hooks_dir = root / hooks_dir
+    installed = all(
+        (hooks_dir / name).is_file() for name in HOOK_NAMES
+    )
+    if not installed:
+        return _check(
+            "hooks-log",
+            "hook 日志",
+            "ok",
+            "hooks 未完整安装，暂不检查 hook 日志。",
+            "先修复 hooks 检查项，再执行一次提交或推送验证日志。",
+        )
+    return _check(
+        "hooks-log",
+        "hook 日志",
+        "warning",
+        f"{HOOK_LOG_RELATIVE} 不存在或为空；hooks 已安装但从未产生"
+        "放行/拦截记录，可能从未触发，或 hooks 实际没有执行。",
+        "执行一次提交或 `git push --dry-run` 后复查；若仍无日志，"
+        "运行 `git config core.hooksPath` 确认指向 .githooks。",
     )
 
 
@@ -378,6 +429,7 @@ def run_doctor(root: str | Path) -> dict[str, Any]:
         _check_core_tracked(base),
         _check_managed_block_tracked(base),
         _check_hooks(base),
+        _check_hook_log(base),
         _check_test_commands(config, config_error),
         _check_project(base, config, config_error),
         _check_version(base),

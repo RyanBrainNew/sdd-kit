@@ -31,8 +31,14 @@ class DoctorTest(unittest.TestCase):
         )
         hooks = self.root / ".githooks"
         hooks.mkdir()
-        for name in ("pre-commit", "commit-msg"):
+        for name in ("pre-commit", "commit-msg", "pre-push"):
             (hooks / name).write_text("#!/bin/sh\n", encoding="utf-8")
+        hook_log = self.root / ".sdd" / "runtime" / "hooks.log"
+        hook_log.parent.mkdir(parents=True)
+        hook_log.write_text(
+            "2026-12-02T10:00:00+08:00\tpre-commit\tpass\tok\n",
+            encoding="utf-8",
+        )
         self.git("init", "-q")
         self.git("config", "user.email", "doctor@example.com")
         self.git("config", "user.name", "Doctor Test")
@@ -120,6 +126,19 @@ class DoctorTest(unittest.TestCase):
         check = self.check("hooks")
         self.assertEqual(check["status"], "error")
         self.assertIn("python -m sdd init", check["fix"])
+
+    def test_missing_pre_push_is_an_error(self):
+        (self.root / ".githooks" / "pre-push").unlink()
+        check = self.check("hooks")
+        self.assertEqual(check["status"], "error")
+        self.assertIn("pre-push", check["message"])
+
+    def test_missing_hook_log_warns_without_failing(self):
+        (self.root / ".sdd" / "runtime" / "hooks.log").unlink()
+        payload = run_doctor(self.root)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(self.check("hooks-log")["status"], "warning")
+        self.assertIn("从未产生", self.check("hooks-log")["message"])
 
     def test_empty_test_commands_is_an_error(self):
         self.write_config(test_commands=[])
