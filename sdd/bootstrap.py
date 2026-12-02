@@ -74,6 +74,11 @@ def add_init_arguments(parser: argparse.ArgumentParser) -> None:
         help="commit-msg hook mode; default: existing value or strict",
     )
     parser.add_argument(
+        "--multi-repo",
+        action="store_true",
+        help="generate repos.yaml and the FEAT-MAP.md skeleton",
+    )
+    parser.add_argument(
         "--no-hooks",
         action="store_true",
         help="do not install .githooks",
@@ -612,6 +617,16 @@ def _engine_plan(target: Path, args: argparse.Namespace) -> list[dict[str, Any]]
             relative = f".githooks/{name}"
             if not (target / relative).exists():
                 actions.append({"action": "install-hook", "path": relative})
+    if getattr(args, "multi_repo", False):
+        if not (target / "repos.yaml").exists():
+            actions.append({"action": "create-repos-yaml", "path": "repos.yaml"})
+        if not (target / "docs" / "specs" / "FEAT-MAP.md").exists():
+            actions.append(
+                {
+                    "action": "create-feat-map",
+                    "path": "docs/specs/FEAT-MAP.md",
+                }
+            )
     if args.ci in {"github", "both"}:
         relative = ".github/workflows/sdd.yml"
         if not (target / relative).exists():
@@ -649,6 +664,8 @@ def _run_engine_init(
     ]
     if not args.no_hooks:
         command.append("--hooks")
+    if getattr(args, "multi_repo", False):
+        command.append("--multi-repo")
     env = os.environ.copy()
     env.setdefault("PYTHONIOENCODING", "utf-8")
     completed = subprocess.run(

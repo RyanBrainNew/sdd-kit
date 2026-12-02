@@ -89,7 +89,12 @@ except ImportError:  # pragma: no cover - package import fallback
         recall_context,
     )
 
-VERSION = "0.14.1"
+try:
+    import repos as multi_repo
+except ImportError:  # pragma: no cover - package import fallback
+    from . import repos as multi_repo
+
+VERSION = "0.14.2"
 EVENT_SCHEMA = 2
 
 SPEC_SECTIONS = (
@@ -7355,18 +7360,32 @@ def command_check(
             if base.exists()
             else []
         )
+        repos_payload = multi_repo.check_repos(root)
+        repos_ok = bool(repos_payload.get("ok"))
         if not directories:
             if args.json:
                 print(
                     json.dumps(
-                        {"ok": True, "specs": [], "skipped": True},
+                        {
+                            "ok": repos_ok,
+                            "specs": [],
+                            "skipped": True,
+                            "repos": repos_payload,
+                        },
                         ensure_ascii=False,
                         indent=2,
                     )
                 )
             else:
                 print("[sdd] no specs found; skip artifact check")
-            return 0
+                if not repos_payload.get("skipped"):
+                    if repos_ok:
+                        print("[sdd] repos check passed")
+                    else:
+                        print("[sdd] repos check failed")
+                        for error in repos_payload.get("errors", []):
+                            print(f"- {error}")
+            return 0 if repos_ok else 1
 
         results: list[dict[str, Any]] = []
         for directory in directories:
@@ -7421,11 +7440,11 @@ def command_check(
                 else:
                     print(f"[sdd] {spec_id} check passed (stage={resolved_stage})")
 
-        ok = all(item["ok"] for item in results)
+        ok = all(item["ok"] for item in results) and repos_ok
         if args.json:
             print(
                 json.dumps(
-                    {"ok": ok, "specs": results},
+                    {"ok": ok, "specs": results, "repos": repos_payload},
                     ensure_ascii=False,
                     indent=2,
                 )
@@ -7434,6 +7453,13 @@ def command_check(
             print(f"[sdd] all {len(results)} spec(s) passed")
         else:
             print(f"[sdd] {sum(not item['ok'] for item in results)} spec(s) failed")
+        if not args.json and not repos_payload.get("skipped"):
+            if repos_ok:
+                print("[sdd] repos check passed")
+            else:
+                print("[sdd] repos check failed")
+                for error in repos_payload.get("errors", []):
+                    print(f"- {error}")
         return 0 if ok else 1
 
     _, directory, state = resolve_spec(root, config, args.spec)
@@ -7485,6 +7511,33 @@ def command_check(
     else:
         print(f"[sdd] check passed (stage={resolved_stage})")
     return 1 if blocking else 0
+
+
+def command_repos_check(
+    args: argparse.Namespace, root: Path, config: dict[str, Any]
+) -> int:
+    payload = multi_repo.check_repos(root)
+    if getattr(args, "json", False):
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    elif payload.get("skipped"):
+        print(
+            "[sdd] repos check skipped: single-repo project has no repos.yaml"
+        )
+    else:
+        for item in payload.get("results", []):
+            status = (
+                "SKIP"
+                if item.get("skipped")
+                else ("PASS" if item.get("ok") else "FAIL")
+            )
+            print(f"[sdd] {status} {item.get('title', item.get('rule'))}")
+            for error in item.get("errors", []):
+                print(f"- {error}")
+        print(
+            "[sdd] repos check "
+            + ("passed" if payload.get("ok") else "failed")
+        )
+    return 0 if payload.get("ok") else 1
 
 
 def command_waive(
@@ -10090,6 +10143,9 @@ def command_report(
     args: argparse.Namespace, root: Path, config: dict[str, Any]
 ) -> int:
     spec_id, directory, state = resolve_spec(root, config, args.spec)
+    change_set_errors = multi_repo.report_change_set_errors(root)
+    if change_set_errors:
+        raise SddError("；".join(change_set_errors))
     path = write_report(root, directory, state)
     print(f"[sdd] wrote {path.relative_to(root)}")
     return 0
@@ -10863,6 +10919,50 @@ def command_init(
             actions.append({"action": "install-ci", "path": relative})
             say(f"[sdd] wrote {target.relative_to(root)}")
 
+    if getattr(args, "multi_repo", False):
+        prd_mode = str(
+            getattr(args, "prd_mode", None)
+            or config.get("prd_mode")
+            or "workitem"
+        )
+        if prd_mode not in {"workitem", "repo"}:
+            prd_mode = "workitem"
+        repos_path = root / "repos.yaml"
+        if repos_path.exists() and not args.force:
+            preserved.append("repos.yaml")
+            say("[sdd] keep existing repos.yaml")
+        else:
+            write_text(
+                repos_path,
+                multi_repo.default_repos_yaml(
+                    str(config.get("project") or root.name),
+                    source=prd_mode,
+                    prd="prd.md" if prd_mode == "repo" else "docs/prd-index.md",
+                ),
+            )
+            actions.append({"action": "create-repos-yaml", "path": "repos.yaml"})
+            say("[sdd] wrote repos.yaml")
+        feat_map = root / multi_repo.DEFAULT_FEAT_MAP
+        if feat_map.exists() and not args.force:
+            preserved.append(multi_repo.DEFAULT_FEAT_MAP)
+            say(f"[sdd] keep existing {multi_repo.DEFAULT_FEAT_MAP}")
+        else:
+            feat_map.parent.mkdir(parents=True, exist_ok=True)
+            write_text(feat_map, multi_repo.default_feat_map())
+            actions.append(
+                {"action": "create-feat-map", "path": multi_repo.DEFAULT_FEAT_MAP}
+            )
+            say(f"[sdd] wrote {multi_repo.DEFAULT_FEAT_MAP}")
+        prd_body = root / "prd.md"
+        if prd_mode == "repo" and not prd_body.exists():
+            write_text(
+                prd_body,
+                "# PRD\n\n"
+                "<!-- 权威源：本文件是治理仓唯一的 PRD 正文。 -->\n",
+            )
+            actions.append({"action": "create-prd", "path": "prd.md"})
+            say("[sdd] wrote prd.md")
+
     if json_mode:
         print(
             json.dumps(
@@ -11051,6 +11151,7 @@ def hook_commit_msg(root: Path, config: dict[str, Any], message_file: str) -> in
             tasks_text = read_text(directory / "tasks.md")
             if task_ids[0] not in tasks_text:
                 errors.append(f"Task-Id 在 tasks.md 中不存在：{task_ids[0]}")
+    errors.extend(multi_repo.commit_message_errors(root, text))
     if errors:
         for error in errors:
             print(f"[SDD-COMMIT][BLOCK] {error}", file=sys.stderr)
@@ -11257,6 +11358,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["strict", "loose"],
         help="commit-msg hook mode (default: strict)",
     )
+    p.add_argument(
+        "--multi-repo",
+        action="store_true",
+        help="generate repos.yaml and the FEAT-MAP.md skeleton",
+    )
     p.add_argument("--force", action="store_true", help="overwrite generated hook/CI files")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=command_init)
@@ -11331,6 +11437,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=command_check)
+
+    p = sub.add_parser("repos", help="validate multi-repo repos.yaml (M-01)")
+    repos_sub = p.add_subparsers(dest="repos_command", required=True)
+    c = repos_sub.add_parser(
+        "check", help="validate the six M-01 rules and Change-Set"
+    )
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(func=command_repos_check)
 
     p = sub.add_parser("index", help="sync FEAT mapping rows into docs/prd-index.md")
     add_spec_option(p)

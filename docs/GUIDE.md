@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.14.1。
+> 文中文件路径默认相对仓库根目录。当前版本 0.14.2。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.14.1`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.14.2`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -433,10 +433,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.14.1`、`git push origin v0.14.1`。
+2. 提交后打 tag 并推送：`git tag v0.14.2`、`git push origin v0.14.2`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.14.1 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.14.2 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -898,6 +898,25 @@ python -m sdd explorer --workspace ..\workspace.json --deep --out explorer.md
 当前覆盖 `python`、`node`、`java`、`dotnet`、`cpp`；单份超过 2400 字符会截断，
 `truncated=true`，`next.task_card` 会额外标注。完整字段见
 [CONTEXT-BUNDLE.md](CONTEXT-BUNDLE.md)。
+
+### 6.13 多仓 M-01：`repos.yaml` 与 Change-Set
+
+多仓项目用根目录的 `repos.yaml` 登记仓清单、拓扑、治理仓、契约引用、豁免留痕和
+FEAT 映射。单仓项目不创建这个文件，M-01 整条不适用。
+
+```powershell
+python -m sdd init --multi-repo      # 生成模板与 FEAT-MAP 骨架
+python -m sdd repos check --json     # 六条规则 + Change-Set
+python -m sdd check --all --stage ci --check-git   # CI 同时校验 repos 与 Spec
+python -m sdd doctor                 # 多仓结构但缺 repos.yaml -> warning
+```
+
+六条规则是：引用已登记、治理仓干净、契约不复制（SHA-256 比对）、PRD 单源、
+FEAT 映射存在、编号前缀。跨多个已登记仓的批次 commit 必须带
+`Change-Set: CS-<yyyy>-<seq>`，同一批次内 CS 号必须一致。
+
+完整 schema、每条规则的判定方式和“8.2 豁免枚举待原文确认”的缺口见
+[docs/MULTI-REPO.md](MULTI-REPO.md)。M-01 不新增 SDD 阶段，也不改变 G0–G5。
 
 ---
 

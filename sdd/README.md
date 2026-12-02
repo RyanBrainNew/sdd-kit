@@ -20,7 +20,7 @@
 
 | 时机 | 人做什么 | 命令 |
 |---|---|---|
-| 仓库接入（平台团队，一次） | 执行 `sdd init`、补项目事实、配 CODEOWNERS | `sdd init`（可选 `--project` / `--test-command` / `--commit-msg-mode` / `--ci` / `--no-skill`；源码目录用 `python -m sdd init --target ...`） |
+| 仓库接入（平台团队，一次） | 执行 `sdd init`、补项目事实、配 CODEOWNERS | `sdd init`（可选 `--project` / `--test-command` / `--commit-msg-mode` / `--ci` / `--multi-repo` / `--no-skill`；源码目录用 `python -m sdd init --target ...`） |
 | 每个需求 | 审 `spec.md` 并确认 | `python -m sdd approve --spec <spec> --human --evidence "需求已确认"` |
 | 审批后范围变化 | 审 change-set 并重新确认 Spec | `python -m sdd reapprove --spec <spec> --human --reason "..." --evidence "需求重新确认"` |
 | 每个需求 | 确认交付 | `python -m sdd merge --spec <spec> --human --evidence "交付已确认"` |
@@ -170,6 +170,9 @@ python -m sdd pr --spec SPEC-ORDER-001 --url "https://example.invalid/pr/1"
 python -m sdd verify-core
 python -m sdd verify-agent
 python -m sdd check --all --stage ci --check-git
+
+# 多仓 M-01：repos.yaml 六条规则 + Change-Set
+python -m sdd repos check --json
 ```
 
 `explorer`（别名 `explore`）是只读观察，不参与阶段和 Gate：默认扫描当前目录，
