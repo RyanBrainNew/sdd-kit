@@ -310,6 +310,67 @@ def _check_entry(root: Path) -> dict[str, str]:
     )
 
 
+def _check_multi_repo(root: Path) -> dict[str, str]:
+    if (root / "repos.yaml").is_file():
+        return _check(
+            "multi-repo",
+            "多仓登记",
+            "ok",
+            "已存在 repos.yaml。",
+            "无需修复。",
+        )
+    signals: list[str] = []
+    services = root / "sdd" / "context" / "services"
+    if services.is_dir():
+        service_dirs = [item for item in services.iterdir() if item.is_dir()]
+        if len(service_dirs) >= 2:
+            signals.append(f"sdd/context/services 下有 {len(service_dirs)} 个服务")
+    specs = root / "docs" / "specs"
+    if specs.is_dir():
+        for spec in specs.glob("*/spec.md"):
+            try:
+                text = spec.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if re.search(r"(?im)^\s*\|?\s*repos?\s*[|:：]", text):
+                signals.append(f"{spec.name} 声明了 repos 字段")
+                break
+    repos_dir = root / "repos"
+    if repos_dir.is_dir():
+        nested = [
+            item
+            for item in repos_dir.iterdir()
+            if item.is_dir() and (item / ".git").is_dir()
+        ]
+        if len(nested) >= 2:
+            signals.append(f"repos/ 下有 {len(nested)} 个嵌套 Git 仓库")
+    workspace_repos = [
+        item
+        for item in root.iterdir()
+        if item.is_dir() and (item / ".git").is_dir()
+    ]
+    if len(workspace_repos) >= 2:
+        signals.append(f"目录内有 {len(workspace_repos)} 个嵌套 Git 仓库")
+    if not signals:
+        return _check(
+            "multi-repo",
+            "多仓登记",
+            "ok",
+            "未检测到多仓结构；repos.yaml 不适用。",
+            "无需修复。",
+        )
+    return _check(
+        "multi-repo",
+        "多仓登记",
+        "warning",
+        "检测到多仓结构但没有 repos.yaml（"
+        + "；".join(signals)
+        + "）。M-01 需要登记仓清单。",
+        "运行 `python -m sdd init --multi-repo` 生成 repos.yaml 与 "
+        "docs/specs/FEAT-MAP.md，再按项目情况修改仓 id 与路径。",
+    )
+
+
 def run_doctor(root: str | Path) -> dict[str, Any]:
     base = Path(root).expanduser().resolve()
     config, config_error = _load_config(base)
@@ -321,6 +382,7 @@ def run_doctor(root: str | Path) -> dict[str, Any]:
         _check_project(base, config, config_error),
         _check_version(base),
         _check_entry(base),
+        _check_multi_repo(base),
     ]
     errors = sum(1 for item in checks if item["status"] == "error")
     warnings = sum(1 for item in checks if item["status"] == "warning")

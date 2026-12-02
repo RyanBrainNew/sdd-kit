@@ -20,6 +20,7 @@ from .dashboard import run_dashboard
 from .doctor import run_doctor
 from .explorer import render_markdown, run_explorer, write_report
 from .scripts import sdd as engine
+from .scripts import repos as multi_repo
 from .view import render_view
 
 
@@ -136,6 +137,32 @@ def _print_human(payload: dict[str, Any]) -> None:
         for error in payload.get("errors", []):
             print(f"- {error}")
         return
+    if payload.get("kind") == "repos_check":
+        if payload.get("skipped"):
+            print(
+                "[sdd] repos check skipped: "
+                "single-repo project has no repos.yaml"
+            )
+            return
+        for item in payload.get("results", []):
+            status = (
+                "SKIP"
+                if item.get("skipped")
+                else ("PASS" if item.get("ok") else "FAIL")
+            )
+            print(f"[sdd] {status} {item.get('title', item.get('rule'))}")
+            for error in item.get("errors", []):
+                print(f"- {error}")
+        print(
+            "[sdd] repos check "
+            + ("passed" if payload.get("ok") else "failed")
+        )
+        return
+    if payload.get("repos") is not None and payload.get("ok") is False:
+        repos_payload = payload.get("repos") or {}
+        if repos_payload.get("ok") is False:
+            for error in repos_payload.get("errors", []):
+                print(f"[sdd] repos: {error}", file=sys.stderr)
     if payload.get("ok") is False:
         for error in payload.get("errors", []):
             if isinstance(error, dict):
@@ -681,6 +708,14 @@ def build_parser() -> argparse.ArgumentParser:
         )
     )
 
+    p = sub.add_parser("repos", help="validate multi-repo repos.yaml (M-01)")
+    repos_sub = p.add_subparsers(dest="repos_command", required=True)
+    c = repos_sub.add_parser(
+        "check", help="validate the six M-01 rules and Change-Set"
+    )
+    c.add_argument("--json", action="store_true")
+    p.set_defaults(_repos=True, func=lambda a, w: multi_repo.check_repos(w.root))
+
     p = sub.add_parser("index", help="sync FEAT mapping rows into docs/prd-index.md")
     p.add_argument("--spec")
     p.add_argument("--json", action="store_true")
@@ -1079,6 +1114,11 @@ def main(argv: list[str] | None = None) -> int:
         if getattr(args, "_explorer", False):
             payload = _run_explorer(args)
             return 0 if payload.get("ok", True) else 1
+        if getattr(args, "_repos", False):
+            root = Path(args.root) if args.root else Path.cwd()
+            payload = multi_repo.check_repos(root)
+            _emit(args, payload)
+            return 0 if payload.get("ok") else 1
         if getattr(args, "_doctor", False):
             payload = run_doctor(Path(args.root) if args.root else Path.cwd())
             _emit(args, payload)
