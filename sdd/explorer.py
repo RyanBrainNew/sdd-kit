@@ -2846,6 +2846,36 @@ def detect_test_commands(root: Path) -> list[str]:
     )
 
 
+def detect_stack(root: Path) -> dict[str, Any]:
+    """Return detected stack names and language counts from one explorer scan.
+
+    This is the shared stack view used by Task Card generation. It reuses the
+    explorer scan instead of maintaining a second detection implementation.
+    """
+    try:
+        payload = run_explorer(root=Path(root))
+    except Exception:
+        return {"stack": [], "languages": {}}
+    repos = payload.get("repos") or []
+    if not repos:
+        return {"stack": [], "languages": {}}
+    repo = repos[0]
+    stack = sorted(
+        {
+            str(item.get("name", "")).strip()
+            for item in repo.get("stack", [])
+            if isinstance(item, dict) and str(item.get("name", "")).strip()
+        }
+    )
+    languages: dict[str, int] = {}
+    for name, count in (repo.get("languages") or {}).items():
+        try:
+            languages[str(name)] = int(count)
+        except (TypeError, ValueError):
+            continue
+    return {"stack": stack, "languages": languages}
+
+
 def _escape_markdown(value: Any) -> str:
     return str(value if value is not None else "").replace("|", "\\|")
 

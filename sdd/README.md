@@ -76,6 +76,7 @@ Agent 不需要知道 `DRAFT`、`SPEC_READY` 等状态名，只读 `next.action`
 
 1. 读取 `next.action`、`next.step_id`、`next.kind`、`next.prompt_file`、
    `next.artifact`、`next.done_when` 和 `next.context_bundle`；
+   `next.task_card` 存在时一并读取，其中包含按技术栈命中的补充片段；
    `decision_required=true` 时停止并把 `question` / `options` 交给人类；
 2. 调研代码、测试、契约、ADR 和 `sdd/context/`；
 3. 把事实写进当前 Spec 的 `context.md`，未决问题写进 `unknowns.md`；

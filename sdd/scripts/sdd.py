@@ -89,7 +89,7 @@ except ImportError:  # pragma: no cover - package import fallback
         recall_context,
     )
 
-VERSION = "0.13.1"
+VERSION = "0.14.0"
 EVENT_SCHEMA = 2
 
 SPEC_SECTIONS = (
@@ -5060,6 +5060,180 @@ def run_checks(
 
 CONTEXT_BUNDLE_SCHEMA = 1
 
+STACK_PROMPT_DIR = "sdd/prompts/stacks"
+STACK_PROMPT_LIMIT = 2400
+STACK_PROMPT_MAX = 2
+STACK_PROMPT_ORDER = ("python", "node", "java", "dotnet", "cpp")
+STACK_PROMPT_ALIASES = {
+    "python": ("python",),
+    "node": ("node", "nodejs", "javascript", "typescript", "frontend"),
+    "java": ("java", "kotlin", "jvm"),
+    "dotnet": ("dotnet", ".net", "csharp", "c#", "fsharp", "vbnet"),
+    "cpp": ("cpp", "c++", "c"),
+}
+STACK_LANGUAGE_ALIASES = {
+    "python": ("python",),
+    "node": ("javascript", "typescript"),
+    "java": ("java", "kotlin"),
+    "dotnet": ("csharp", "fsharp", "vbnet"),
+    "cpp": ("c", "cpp"),
+}
+_STACK_FACTS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_STACK_FACTS_TTL_SECONDS = 30.0
+
+
+def stack_prompts_enabled(config: dict[str, Any]) -> bool:
+    router = config.get("router")
+    if not isinstance(router, dict) or "stack_prompts" not in router:
+        return True
+    value = router.get("stack_prompts")
+    if isinstance(value, str):
+        return value.strip().lower() not in {"false", "0", "no", "off"}
+    return bool(value)
+
+
+def clear_stack_facts_cache() -> None:
+    _STACK_FACTS_CACHE.clear()
+
+
+def detect_stack_facts(root: Path) -> dict[str, Any]:
+    """Return explorer stack facts, caching them per process for board loops."""
+    key = str(root.resolve())
+    now = time.monotonic()
+    cached = _STACK_FACTS_CACHE.get(key)
+    if cached and now - cached[0] <= _STACK_FACTS_TTL_SECONDS:
+        return cached[1]
+    facts: dict[str, Any] = {"stack": [], "languages": {}}
+    module = _load_explorer_module(root)
+    if module is not None and hasattr(module, "detect_stack"):
+        try:
+            detected = module.detect_stack(root)
+        except Exception:
+            detected = None
+        if isinstance(detected, dict):
+            facts = detected
+    _STACK_FACTS_CACHE[key] = (now, facts)
+    return facts
+
+
+def select_stack_ids(facts: dict[str, Any]) -> list[str]:
+    """Pick up to two stack prompts ordered by primary language weight."""
+    detected = {
+        str(item).strip().lower()
+        for item in facts.get("stack", [])
+        if str(item).strip()
+    }
+    language_counts: dict[str, int] = {}
+    raw_languages = facts.get("languages")
+    if isinstance(raw_languages, dict):
+        for name, count in raw_languages.items():
+            try:
+                language_counts[str(name).strip().lower()] = int(count)
+            except (TypeError, ValueError):
+                continue
+    scores: dict[str, int] = {}
+    for stack in STACK_PROMPT_ORDER:
+        if any(alias in detected for alias in STACK_PROMPT_ALIASES[stack]):
+            score = 1
+        else:
+            score = 0
+        score += sum(
+            language_counts.get(alias, 0)
+            for alias in STACK_LANGUAGE_ALIASES[stack]
+        )
+        if score:
+            scores[stack] = score
+    ordered = sorted(
+        scores,
+        key=lambda stack: (-scores[stack], STACK_PROMPT_ORDER.index(stack)),
+    )
+    return ordered[:STACK_PROMPT_MAX]
+
+
+def _strip_prompt_title(text: str) -> str:
+    lines = text.splitlines()
+    if lines and lines[0].startswith("# "):
+        lines = lines[1:]
+    return "\n".join(lines).lstrip("\n")
+
+
+def load_stack_prompt(root: Path, stack: str) -> Optional[dict[str, Any]]:
+    relative = f"{STACK_PROMPT_DIR}/{stack}.md"
+    path = root / relative
+    if not path.is_file():
+        return None
+    try:
+        text = read_text(path).strip()
+    except OSError:
+        return None
+    if not text:
+        return None
+    title = f"{stack} 技术栈补充"
+    for line in text.splitlines():
+        if line.startswith("# "):
+            title = line[2:].strip()
+            break
+    truncated = len(text) > STACK_PROMPT_LIMIT
+    if truncated:
+        text = (
+            text[:STACK_PROMPT_LIMIT].rstrip()
+            + "\n\n> [truncated] 技术栈片段超过长度上限，已截断。"
+        )
+    return {
+        "id": stack,
+        "path": relative,
+        "title": title,
+        "content": text,
+        "truncated": truncated,
+    }
+
+
+def load_stack_prompts(root: Path, facts: dict[str, Any]) -> list[dict[str, Any]]:
+    prompts: list[dict[str, Any]] = []
+    for stack in select_stack_ids(facts):
+        prompt = load_stack_prompt(root, stack)
+        if prompt is not None:
+            prompts.append(prompt)
+    return prompts
+
+
+def build_task_card(
+    root: Path,
+    action: dict[str, Any],
+    stack_prompts: Optional[Iterable[dict[str, Any]]] = None,
+) -> str:
+    """Render the task prompt plus matched stack snippets as one card."""
+    prompts = list(
+        stack_prompts
+        if stack_prompts is not None
+        else action.get("context_bundle", {}).get("stack_prompts", [])
+    )
+    if not prompts:
+        return ""
+    task_id = str(action.get("task") or "").strip()
+    lines: list[str] = [f"# Task Card: {task_id}" if task_id else "# Task Card", ""]
+    if task_id:
+        lines.append(f"- Task: {task_id}")
+    description = str(action.get("task_description") or "").strip()
+    if description:
+        lines.append(f"- 描述: {description}")
+    criteria = [str(item) for item in action.get("acceptance_criteria", []) or []]
+    if criteria:
+        lines.append("- AC: " + ", ".join(criteria))
+    lines.append("")
+    prompt_path = root / str(action.get("prompt") or "sdd/prompts/task.md")
+    if prompt_path.is_file():
+        lines.extend(
+            ["## 通用执行要求", "", _strip_prompt_title(read_text(prompt_path)), ""]
+        )
+    for prompt in prompts:
+        title = str(prompt.get("title") or prompt.get("id") or "技术栈补充")
+        content = _strip_prompt_title(str(prompt.get("content") or ""))
+        lines.extend([f"## {title}", "", content, ""])
+    if any(bool(prompt.get("truncated")) for prompt in prompts):
+        lines.extend(["> 部分技术栈片段已按长度上限截断。", ""])
+    return "\n".join(lines).rstrip() + "\n"
+
 
 def empty_context_bundle(spec_id: str) -> dict[str, Any]:
     return {
@@ -5078,6 +5252,7 @@ def empty_context_bundle(spec_id: str) -> dict[str, Any]:
         "fix_patterns": [],
         "knowledge": [],
         "recall": [],
+        "stack_prompts": [],
         "allowed_paths": [],
         "exclude": [],
         "scope_policy": "只读取当前 Spec 与当前 Task 所需内容；不得静默扩大改动范围。",
@@ -5425,9 +5600,15 @@ def build_context_bundle(
     state: dict[str, Any],
     action: Optional[dict[str, Any]] = None,
     workflow: Optional[dict[str, Any]] = None,
+    config: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     spec_id = str(state.get("spec_id", directory.name))
     bundle = empty_context_bundle(spec_id)
+    if config is None:
+        try:
+            config = load_config(root)
+        except SddError:
+            config = {}
     if workflow is None:
         try:
             workflow = resolve_workflow(root, directory, state)
@@ -5614,6 +5795,10 @@ def build_context_bundle(
             "empty": False,
         }
     )
+    if stack_prompts_enabled(config):
+        prompts = load_stack_prompts(root, detect_stack_facts(root))
+        if prompts:
+            bundle["stack_prompts"] = prompts
     if conflicts:
         bundle["notes"].append(
             "存在未解决知识冲突：" + ", ".join(conflicts) + "；相关决策必须先裁决。"
@@ -5640,6 +5825,7 @@ CONTEXT_BUNDLE_FIELDS = (
     "project_constraints",
     "fix_patterns",
     "recall",
+    "stack_prompts",
     "allowed_paths",
     "exclude",
 )
@@ -6045,6 +6231,10 @@ def build_next_action(
     base["context_bundle"] = build_context_bundle(
         root, directory, state, base, workflow
     )
+    if base.get("action") == "implement_task":
+        card = build_task_card(root, base)
+        if card:
+            base["task_card"] = card
     if base.get("prompt"):
         base["prompt_file"] = base["prompt"]
     return base

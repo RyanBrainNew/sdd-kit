@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.13.1。
+> 文中文件路径默认相对仓库根目录。当前版本 0.14.0。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.13.1`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.14.0`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -433,10 +433,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.13.1`、`git push origin v0.13.1`。
+2. 提交后打 tag 并推送：`git tag v0.14.0`、`git push origin v0.14.0`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.13.1 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.14.0 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -866,6 +866,25 @@ python -m sdd explorer --workspace ..\workspace.json --deep --out explorer.md
 
 `explorer` 的结果是候选事实，不替代 `sdd context` 或 `context_bundle`。把确认过的事实
 手工写进 `sdd/context/` 或当前 Spec 的 `context.md`，未决问题写进 `unknowns.md`。
+
+### 6.12 Task Card 按技术栈注入片段
+
+进入 `IMPLEMENTING` 后，`next.context_bundle.stack_prompts` 会复用 explorer 的单次
+探测结果，按主语言权重注入命中的片段；多栈命中最多取前 2 份，顺序稳定。可用配置关闭：
+
+```json
+{
+  "router": {
+    "stack_prompts": false
+  }
+}
+```
+
+默认 `true`。探测不到栈、片段文件缺失或关闭配置时，`stack_prompts` 为空数组，
+现有 Task 行为和 `prompt_file` 不变，不报错。片段位于 `sdd/prompts/stacks/`，
+当前覆盖 `python`、`node`、`java`、`dotnet`、`cpp`；单份超过 2400 字符会截断，
+`truncated=true`，`next.task_card` 会额外标注。完整字段见
+[CONTEXT-BUNDLE.md](CONTEXT-BUNDLE.md)。
 
 ---
 

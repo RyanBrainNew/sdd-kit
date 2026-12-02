@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sdd-kit"
-version = "0.13.1"
+version = "0.14.0"
 description = "Repository-local SDD workflow, gates and evidence chain"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,6 +31,7 @@ sdd = [
   "workflows/*",
   "prompts/*",
   "prompts/review/*",
+  "prompts/stacks/*",
   "hooks/*",
   "ci/*",
   "scripts/*",

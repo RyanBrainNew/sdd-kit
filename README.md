@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.13.1-5ee7a8)
+![version](https://img.shields.io/badge/version-0.14.0-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -211,9 +211,9 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 
 升级后运行 `python -m sdd manifest --write`、`verify-core`、`verify-agent` 和 `check --all --stage ci --check-git`。推广与回滚见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.13.1
+## 当前版本 0.14.0
 
-0.13.1 让 explorer 探测任意嵌套 `package.json`（按 test → typecheck → lint → build 兜底），并为 `commit-msg` 增加 `strict` / `loose` 模式。0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面。0.11.3 让 `sdd verify` 在 `test_commands` 为空时复用 init 的 explorer 探测并写回配置。
+0.14.0 让 Task Card 按 explorer 探测到的技术栈注入 `python` / `node` / `java` / `dotnet` / `cpp` 片段，多栈最多取 2 份且超长截断；`router.stack_prompts=false` 可关闭。0.13.1 让 explorer 探测任意嵌套 `package.json`（按 test → typecheck → lint → build 兜底），并为 `commit-msg` 增加 `strict` / `loose` 模式。0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面。
 
 | 状态 | 内容 |
 |---|---|
@@ -314,6 +314,6 @@ Copyright 2026 RyanBrainNew
 ---
 <div align="center">
 
-**SDD Kit 0.13.1** · 把 SDD 装进仓库
+**SDD Kit 0.14.0** · 把 SDD 装进仓库
 
 </div>
