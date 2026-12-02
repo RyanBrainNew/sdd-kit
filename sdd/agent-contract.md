@@ -91,7 +91,7 @@ Agent 不传 `--approver`，也不得代替人执行这些命令。
 `approve` 会把当前 `spec.md` 摘要写入 `approved_spec_digest`。审批后修改
 Spec 必须先用 `python -m sdd change --spec <spec> --reason "..."` 登记
 `change-set.md`，再由人执行 `reapprove`；存在 pending change-set 时
-pre-commit 与 CI 都会用 `G1-09` 阻断代码提交。纯文档/配置变更使用
+pre-commit、pre-push 与 CI 都会用 `G1-09` 阻断代码提交。纯文档/配置变更使用
 `sdd change --docs-only` 显式登记，不允许静默跳过。
 
 `check --check-git` 从 `git merge-base` 到 HEAD 审计分支全部 commit，

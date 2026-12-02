@@ -1519,6 +1519,7 @@ PROTECTED_DIRS = (
     "sdd/workflows",
     "sdd/prompts",
     "sdd/ci",
+    "sdd/hooks",
     "sdd/mcp",
     "sdd/scripts",
 )

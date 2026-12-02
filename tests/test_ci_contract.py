@@ -40,6 +40,9 @@ class CiWorkflowTests(SddFlowBase):
         )
         self.assertNotIn("continue-on-error", workflow)
         self.assertIn("python -m unittest discover -s tests -v", workflow)
+        self.assertIn("security:", workflow)
+        self.assertIn("bandit -c bandit.yaml -r sdd -lll", workflow)
+        self.assertTrue((KIT_ROOT / "bandit.yaml").is_file())
 
         self.new_spec()
         self.write(f"docs/specs/{SPEC_ID}/spec.md", SPEC_TEXT)

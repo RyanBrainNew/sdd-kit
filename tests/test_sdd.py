@@ -1116,6 +1116,7 @@ class StatusTest(unittest.TestCase):
         self.run_sdd("init", "--hooks", "--ci", "github")
         self.assertTrue((self.root / ".githooks/pre-commit").is_file())
         self.assertTrue((self.root / ".githooks/commit-msg").is_file())
+        self.assertTrue((self.root / ".githooks/pre-push").is_file())
         self.assertTrue((self.root / ".github/workflows/sdd.yml").is_file())
         workflow = (self.root / ".github/workflows/sdd.yml").read_text(
             encoding="utf-8"

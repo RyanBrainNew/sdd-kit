@@ -136,3 +136,23 @@ CI 保留其历史结论，不追溯补证；新 Spec 和所有未合并 Spec �
 
 这些缺口在 `l2-standard` 下不会静默通过：需要人工判断的事项会明确进入
 `inbox`、Review 或 PR 合并检查点。
+
+## 7. 附件 17 维度三：嵌入校验（E-01/E-02）
+
+本节只对齐附件 17 中已有原文依据的两项，不改变 P0–P5 / G0–G5 的语义，也不新增
+SDD 阶段。
+
+| 附件 17 条目 | sdd-kit 实现 | 证据位置 | 状态 |
+|---|---|---|---|
+| E-01 | `sdd init` 安装 `pre-commit`、`commit-msg`、`pre-push`；三条 hook 在放行/拦截时向 `.sdd/runtime/hooks.log` 追加时间、hook、结果和原因摘要 | `.githooks/pre-commit`、`.githooks/commit-msg`、`.githooks/pre-push`、`sdd/hooks/`、`sdd/scripts/sdd.py` 的 `append_hook_log`、`.sdd/runtime/hooks.log`、`sdd/doctor.py` 的 `hooks-log` 检查、`tests/test_hooks.py` | 部分实现 |
+| E-02 | `.github/workflows/tests.yml` 新增与 `test` 并行的 `security` job，对 `sdd/` 跑 bandit，HIGH 级别失败即阻断；扫描配置入库 | `.github/workflows/tests.yml` 的 `security` job、`bandit.yaml`、PR 上的 CI 运行记录、`tests/test_ci_contract.py` | 已自动 |
+
+说明：
+
+1. `pre-push` 执行 `python -m sdd check --all --stage ci --check-git`，与 CI 的
+   SDD 硬校验同一口径；单测仍由 `test_commands` 和 CI `test` job 执行，避免
+   pre-push 变成全量构建。
+2. 附件原文的 `pre-commit×3` 含义待规范原文确认。当前不把它解释为三种检查，
+   也不虚构额外 hook；本版本只补 `pre-push` 与拦截日志。
+3. bandit 的 B404 / B603 豁免仅覆盖状态机中固定的 git 子进程调用，理由写在
+   `bandit.yaml` 注释；若新增豁免，必须同时写明理由和影响范围。

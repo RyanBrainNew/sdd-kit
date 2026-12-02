@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sdd-kit"
-version = "0.14.2"
+version = "0.14.3"
 description = "Repository-local SDD workflow, gates and evidence chain"
 readme = "README.md"
 requires-python = ">=3.11"

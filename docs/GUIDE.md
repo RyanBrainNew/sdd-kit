@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.14.2。
+> 文中文件路径默认相对仓库根目录。当前版本 0.14.3。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.14.2`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.14.3`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -63,7 +63,7 @@ python -m sdd init --target "D:\repos\order-api"
 3. 把 SDD 托管块合并进 `AGENTS.md`，**不覆盖**原有规则；
 4. 写入 `sdd/manifest.json`（核心文件哈希）；
 5. 更新 `.gitignore`，忽略 `.sdd/runtime/` 和 Spec ID 分配锁；
-6. 安装 `.githooks/` 和 CI 模板；
+6. 安装 `.githooks/`（`pre-commit`、`commit-msg`、`pre-push`）和 CI 模板；
 7. 自动运行 `verify-core` / `verify-agent`，失败时非零退出。
 
 重复执行 `sdd init` 是幂等的。`--force` 只刷新核心，保留 `docs/specs/`、
@@ -427,16 +427,29 @@ python -m sdd init --target /path/to/repo
 
 不要用 `git commit --no-verify` 绕过被拒绝的提交。它会同时跳过 SDD 的 pre-commit 和 commit-msg 检查，把格式错误、跨范围改动和缺失 trailer 留到 CI 或合并后才发现，审计链和需求溯源也会断。
 
+### 5.2.1 Git hooks 与拦截记录
+
+`sdd init` 在 `.githooks/` 安装三条 hook：
+
+- `pre-commit`：检查暂存区里的 Spec 基础文件、重复版本文件、澄清标记、审批摘要和 change-set；
+- `commit-msg`：检查首行格式、`Spec-Id` / `Task-Id` trailer、Spec 目录与工作项一致性；
+- `pre-push`：推送前执行 `python -m sdd check --all --stage ci --check-git`，失败即阻断推送。它复用 CI 的工件/Gate 硬校验，不重复跑单测；单测仍由 `test_commands` 和 CI `test` job 负责，这样 pre-push 保持快速且与 CI 口径一致。
+
+三条 hook 每次放行或拦截都会向 `.sdd/runtime/hooks.log` 追加一行 TSV：
+时间、hook 名、`pass` / `block`、原因摘要。`.sdd/runtime/` 已在 `.gitignore` 内，
+不上传版本库；这条本地日志就是 E-01 要求的“拦截记录”。`sdd doctor` 在 hooks 已安装
+但日志不存在或为空时给 warning，提示可能从未触发或 hooks 实际未执行。
+
 ### 5.3 发版流程
 
 `install.ps1` 的版本回退依赖已发布的 tag 和资产，发版按以下步骤：
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.14.2`、`git push origin v0.14.2`。
+2. 提交后打 tag 并推送：`git tag v0.14.3`、`git push origin v0.14.3`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.14.2 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.14.3 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -451,7 +464,8 @@ python -m sdd check --all --stage ci --check-git
 
 `sdd doctor` 是只读接入体检：用 `git ls-files` 确认 `sdd/` 真的入版本，用
 `git show HEAD:AGENTS.md` 确认托管块已提交，再检查 `core.hooksPath` 下的
-`pre-commit` / `commit-msg`、`config.test_commands`、`project` 是否为目录名兜底、
+`pre-commit` / `commit-msg` / `pre-push`、hook 日志是否存在、
+`config.test_commands`、`project` 是否为目录名兜底、
 `sdd/VERSION` 与 manifest 版本是否一致，以及当前仓库应使用 `python -m sdd` 还是全局
 `sdd`。每个失败项都附修复建议；error 非零退出，warning 不影响退出码。加 `--json`
 可获得稳定的 `checks[].id|status|message|fix` 字段。
@@ -1219,6 +1233,22 @@ GitLab 模板在 `sdd/ci/gitlab-ci.yml`，同样三步。
 - `PR_BODY.md` 是否包含四段结构、Spec 文件、Spec Item 和 AC 验证清单；
 - 最近提交是否带 `Spec-Id` trailer。
 
+`.github/workflows/tests.yml` 另有一个与 `test` 并行的 `security` job，对 `sdd/`
+跑 bandit，只把 HIGH 级别问题作为门禁：
+
+```yaml
+- name: Static security scan (high severity)
+  run: bandit -c bandit.yaml -r sdd -lll
+```
+
+`bandit.yaml` 随仓库入库；当前只对固定 subprocess 调用登记了 B404 / B603 豁免，
+理由写在配置注释里。本地复现同一门禁：
+
+```powershell
+python -m pip install "bandit==1.9.4"
+bandit -c bandit.yaml -r sdd -lll
+```
+
 这些检查不替代项目原有 test/build/security scan，原有 CI job 保持不动。
 
 ---
@@ -1294,7 +1324,7 @@ sdd/
   templates/                  # Spec/Design/Tasks/Verification/Gates
   prompts/                    # Agent 各阶段提示词
   context/                    # 服务卡、契约、ADR、术语
-  hooks/                      # pre-commit / commit-msg
+  hooks/                      # pre-commit / commit-msg / pre-push
   ci/                         # GitHub / GitLab 模板
   mcp/                        # 可选 MCP 适配器
 docs/

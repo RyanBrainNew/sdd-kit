@@ -1,0 +1,11 @@
+# Bandit configuration for the CI security job and local reproduction.
+# Run: bandit -c bandit.yaml -r sdd -lll
+# -lll 只把 HIGH 级别问题作为门禁，与 issue #61 的“高危即失败”一致。
+exclude_dirs: []
+skips:
+  # 状态机必须调用 git；子进程参数来自固定命令或仓库内相对路径。
+  - B404
+  # 不使用 shell=True，调用参数不做字符串拼接。
+  - B603
+# B602 不在全局豁免内：仅 sdd/scripts/sdd.py 执行 config.test_commands 的一处
+# 使用 `# nosec B602`，原因是测试命令本身就是仓库声明的 shell 字符串。

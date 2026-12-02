@@ -613,7 +613,7 @@ def _engine_plan(target: Path, args: argparse.Namespace) -> list[dict[str, Any]]
     if not (target / "docs" / "prd-index.md").exists():
         actions.append({"action": "create-prd-index", "path": "docs/prd-index.md"})
     if not args.no_hooks:
-        for name in ("pre-commit", "commit-msg"):
+        for name in ("pre-commit", "commit-msg", "pre-push"):
             relative = f".githooks/{name}"
             if not (target / relative).exists():
                 actions.append({"action": "install-hook", "path": relative})
