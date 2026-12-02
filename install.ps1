@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$script:EmbeddedVersion = "0.12.0"
+$script:EmbeddedVersion = "0.13.0"
 
 function Write-Step {
     param([string]$Message)

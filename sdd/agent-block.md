@@ -40,8 +40,10 @@ python -m sdd start-work --work-item <work-item> --issue-url "<url>" --json
 python -m sdd resume --spec <spec> --json
 ```
 
-需要紧急修复、严格流程或存量重构时，由创建需求的人加 `--workflow l2-hotfix`、
-`--workflow l2-strict` 或 `--workflow l2-refactor`；Agent 不要自行选择或修改工作流。
+创建 Spec 前按需求类型选预设：修 bug、紧急、小改 → `l2-hotfix`；
+安全、数据迁移、破坏性变更、公共 API → `l2-strict`；行为保持型重构、清理 →
+`l2-refactor`；其余新需求 → `l2-standard`。用户已显式指定工作流时不追问，
+直接使用；未指定时给出 2–4 个选项并默认推荐。Agent 不自行改工作流。
 
 ## 2. 自动循环
 

@@ -136,6 +136,40 @@ class CliTest(unittest.TestCase):
             status["next"]["workflow"]["version"],
             1,
         )
+        snapshot = json.loads(
+            (
+                self.root
+                / "docs"
+                / "specs"
+                / spec
+                / "workflow.json"
+            ).read_text(encoding="utf-8")
+        )
+        self.assertEqual(snapshot["name"], "l2-hotfix")
+
+    def test_start_work_rejects_unknown_workflow_and_lists_presets(self):
+        result = self.run_cli(
+            "start-work",
+            "--work-item",
+            "srdcloud-553380",
+            "--title",
+            "未知工作流",
+            "--domain",
+            "ORDER",
+            "--workflow",
+            "l2-unknown",
+            expect=2,
+        )
+        self.assertFalse(result["ok"])
+        errors = "\n".join(result["errors"])
+        self.assertIn("l2-unknown", errors)
+        for preset in (
+            "l2-standard",
+            "l2-hotfix",
+            "l2-strict",
+            "l2-refactor",
+        ):
+            self.assertIn(preset, errors)
 
     def test_two_sessions_keep_independent_current_specs(self):
         first = self.start("srdcloud-553377", "订单取消", session="session-a")

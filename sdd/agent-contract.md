@@ -6,14 +6,22 @@ Agent 不应向开发者询问当前阶段，只应询问一次工作项，然�
 
 ## 1. 入口
 
+`/sdd <需求>`、agent skill 自动匹配和 `AGENTS.md` 托管块都只是“进入本文件定义的
+流程”的入口，不复制状态机规则。只有用户显式调用 `/sdd` 是硬保证；skill 自动
+匹配依赖模型识别，不是 100%。
+
 新需求：
 
 ```powershell
 python -m sdd start-work --work-item srdcloud-553377 --issue-url "https://..." --json
 ```
 
-需要非默认流程时加 `--workflow l2-hotfix`、`--workflow l2-strict` 或
-`--workflow l2-refactor`。工作流由创建 Spec 的人决定；Agent 不要自行改工作流。
+创建 Spec 前按需求类型选预设：修 bug、紧急、小改 → `l2-hotfix`；安全、
+数据迁移、破坏性变更、公共 API → `l2-strict`；行为保持型重构、清理 →
+`l2-refactor`；其余新需求 → `l2-standard`。用户已显式指定工作流时不追问，
+直接使用；未指定时给出 2–4 个选项并默认推荐。工作流由创建 Spec 的人决定，
+Agent 不要自行改工作流。CLI 参数是
+`--workflow l2-standard|l2-hotfix|l2-strict|l2-refactor`。
 
 恢复当前会话：
 

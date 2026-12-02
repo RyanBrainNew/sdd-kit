@@ -89,7 +89,7 @@ except ImportError:  # pragma: no cover - package import fallback
         recall_context,
     )
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 EVENT_SCHEMA = 2
 
 SPEC_SECTIONS = (
