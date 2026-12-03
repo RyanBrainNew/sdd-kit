@@ -15,6 +15,8 @@
 | PIT-0006 | pitfall | install.ps1, .github/workflows/release.yml, README.md, sdd/VERSION, tests/test_install_script.py | retro 2026-12-01 | 2026-12-01 | active | sdd/context/pitfalls/PIT-0006.md |
 | PIT-0007 | pitfall | sdd/explorer.py, sdd/scripts/sdd.py, tests/test_explorer.py, docs/GUIDE.md | retro 2026-12-02 | 2026-12-02 | active | sdd/context/pitfalls/PIT-0007.md |
 | PIT-0008 | pitfall | sdd/scripts/sdd.py, sdd/config.json, sdd/bootstrap.py, docs/GUIDE.md, tests/test_sdd.py | retro 2026-12-02 | 2026-12-02 | active | sdd/context/pitfalls/PIT-0008.md |
+| PIT-0009 | pitfall | sdd/manifest.json, sdd/VERSION, sdd/__init__.py, sdd/scripts/sdd.py, tests/test_ci_contract.py, tests/test_sdd.py | retro 2026-12-03 | 2026-12-03 | active | sdd/context/pitfalls/PIT-0009.md |
+| PIT-0010 | pitfall | tests/** | retro 2026-12-03 | 2026-12-03 | active | sdd/context/pitfalls/PIT-0010.md |
 
 ## 样例
 
