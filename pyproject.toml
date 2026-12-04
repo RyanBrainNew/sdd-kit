@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sdd-kit"
-version = "0.14.4"
+version = "0.14.5"
 description = "Repository-local SDD workflow, gates and evidence chain"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,7 +12,7 @@ license = { text = "Apache-2.0" }
 dependencies = []
 
 [project.scripts]
-sdd = "sdd.cli:main"
+sdd = "sdd.launcher:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

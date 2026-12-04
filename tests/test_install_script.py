@@ -272,13 +272,29 @@ class InstallScriptStaticTest(unittest.TestCase):
         ):
             self.assertIn(expected, text)
 
-    def test_windows_command_shim_uses_kit_pythonpath(self):
+    def test_windows_command_shim_uses_launcher(self):
         text = (KIT_ROOT / "bin" / "sdd.cmd").read_text(encoding="utf-8")
-        self.assertIn("PYTHONPATH", text)
-        self.assertIn("python -m sdd", text)
-        self.assertIn("py -3 -m sdd", text)
+        self.assertIn("launcher.py", text)
+        self.assertNotIn("PYTHONPATH", text)
+        self.assertNotIn("-m sdd", text)
         ps1 = (KIT_ROOT / "bin" / "sdd.ps1").read_text(encoding="utf-8")
-        self.assertIn("py -3 -m sdd", ps1)
+        self.assertIn("launcher.py", ps1)
+        self.assertNotIn("PYTHONPATH", ps1)
+        self.assertNotIn("-m sdd", ps1)
+        shim = (KIT_ROOT / "bin" / "sdd").read_text(encoding="utf-8")
+        self.assertIn("launcher.py", shim)
+        self.assertNotIn("PYTHONPATH", shim)
+        self.assertNotIn("-m sdd", shim)
+
+    def test_installer_fallback_shim_uses_launcher(self):
+        text = (KIT_ROOT / "install.ps1").read_text(encoding="utf-8")
+        self.assertIn("sdd\\launcher.py", text)
+        self.assertNotIn("PYTHONPATH", text)
+        self.assertIn('Join-Path $installFull "sdd/launcher.py"', text)
+
+    def test_pip_console_script_uses_launcher(self):
+        text = (KIT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('sdd = "sdd.launcher:main"', text)
 
     def test_release_workflow_publishes_installer_and_bundle(self):
         text = (KIT_ROOT / ".github" / "workflows" / "release.yml").read_text(

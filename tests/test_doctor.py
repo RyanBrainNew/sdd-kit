@@ -7,6 +7,7 @@ from pathlib import Path
 
 from sdd.agents import BEGIN_MARKER, END_MARKER
 from sdd.doctor import run_doctor
+from sdd import __version__
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -102,7 +103,11 @@ class DoctorTest(unittest.TestCase):
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["errors"], 0)
         self.assertEqual(payload["warnings"], 0)
-        self.assertEqual(self.check("entry")["status"], "ok")
+        entry = self.check("entry")
+        self.assertEqual(entry["status"], "ok")
+        self.assertIn(__version__, entry["message"])
+        self.assertIn("1.2.3", entry["message"])
+        self.assertIn("sdd --local", entry["message"])
 
     def test_untracked_core_is_an_error(self):
         self.git("rm", "-r", "--cached", "-q", "sdd")
