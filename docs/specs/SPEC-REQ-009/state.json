@@ -1,0 +1,125 @@
+{
+  "spec_id": "SPEC-REQ-009",
+  "title": "SDD-GH-070",
+  "work_item": "SDD-GH-070",
+  "feat_id": "FEAT-011",
+  "schema": 2,
+  "issue": "https://github.com/RyanBrainNew/sdd-kit/issues/70",
+  "product_type": "传统产品",
+  "risk": "low",
+  "risk_labels": [],
+  "workflow": {
+    "name": "l2-standard",
+    "version": 1,
+    "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
+    "snapshot": "workflow.json"
+  },
+  "state": "IMPLEMENTING",
+  "created_at": "2026-12-04T17:51:38+08:00",
+  "updated_at": "2026-12-05T00:39:26+08:00",
+  "pr_url": null,
+  "history": [
+    {
+      "state": "DRAFT",
+      "at": "2026-12-04T17:51:38+08:00",
+      "evidence": "created",
+      "role": "planner"
+    },
+    {
+      "state": "SPEC_READY",
+      "at": "2026-12-05T00:29:26+08:00",
+      "evidence": "需求范围已确认，与 issue #70 一致",
+      "actor": "human",
+      "session": "ec5a4d793e33",
+      "session_source": "repo-fallback",
+      "source": "cli",
+      "gate": "G0/G1",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-009/spec.md",
+          "sha256": "43b3c22b0bb156a6b6a33eab0027570e06f68f39f4068df69574f99d64d72de6",
+          "bytes": 12930
+        }
+      ]
+    },
+    {
+      "state": "DESIGN_READY",
+      "at": "2026-12-05T00:34:27+08:00",
+      "evidence": "design.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G2",
+      "role": "designer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-009/design.md",
+          "sha256": "4ff8b31fc78837a3729e8d3ddad0a463c0658c6dbb284916fd9d845da5e25bf9",
+          "bytes": 11008
+        }
+      ]
+    },
+    {
+      "state": "TASKS_READY",
+      "at": "2026-12-05T00:39:23+08:00",
+      "evidence": "tasks.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G3",
+      "role": "planner",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-009/tasks.md#plan",
+          "sha256": "f8a05da18a342803bfe9fcad7036b2d5cec092b48ffe1e152d0204080fabff9c",
+          "bytes": 10084
+        }
+      ]
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T00:39:26+08:00",
+      "evidence": "implementation started automatically by CLI",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "implementer"
+    }
+  ],
+  "artifact_hashes": {
+    "G0": {
+      "docs/specs/SPEC-REQ-009/spec.md": "43b3c22b0bb156a6b6a33eab0027570e06f68f39f4068df69574f99d64d72de6"
+    },
+    "G1": {
+      "docs/specs/SPEC-REQ-009/spec.md": "43b3c22b0bb156a6b6a33eab0027570e06f68f39f4068df69574f99d64d72de6"
+    },
+    "G2": {
+      "docs/specs/SPEC-REQ-009/design.md": "4ff8b31fc78837a3729e8d3ddad0a463c0658c6dbb284916fd9d845da5e25bf9"
+    },
+    "G3": {
+      "docs/specs/SPEC-REQ-009/tasks.md#plan": "f8a05da18a342803bfe9fcad7036b2d5cec092b48ffe1e152d0204080fabff9c"
+    }
+  },
+  "approved_spec_digest": "43b3c22b0bb156a6b6a33eab0027570e06f68f39f4068df69574f99d64d72de6",
+  "approved_at": "2026-12-05T00:29:26+08:00",
+  "approved_by": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "approval_evidence": "需求范围已确认，与 issue #70 一致",
+  "approvals": [
+    {
+      "action": "approve_spec",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-05T00:29:26+08:00",
+      "artifact": "docs/specs/SPEC-REQ-009/spec.md",
+      "sha256": "43b3c22b0bb156a6b6a33eab0027570e06f68f39f4068df69574f99d64d72de6"
+    }
+  ],
+  "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "previous_state": "TASKS_READY"
+}

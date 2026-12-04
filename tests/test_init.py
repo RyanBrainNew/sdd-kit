@@ -13,12 +13,23 @@ from unittest import mock
 
 from sdd import bootstrap as bootstrap_module
 from sdd import cli as cli_module
+from sdd import skills as skills_module
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class InitCliTest(unittest.TestCase):
+    AGENT_ENV_VARS = (
+        "CODEX_THREAD_ID",
+        "CODEX_SANDBOX",
+        "CLAUDE_CODE_SESSION_ID",
+        "CLAUDECODE",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "CURSOR_CONVERSATION_ID",
+        "CURSOR_TRACE_ID",
+    )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.base = Path(self.temp.name)
@@ -26,9 +37,13 @@ class InitCliTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_init(self, target, *args, expect=0):
-        env = os.environ.copy()
-        env.setdefault("PYTHONIOENCODING", "utf-8")
+    def run_init(self, target, *args, expect=0, env=None):
+        process_env = os.environ.copy()
+        for name in self.AGENT_ENV_VARS:
+            process_env.pop(name, None)
+        process_env.setdefault("PYTHONIOENCODING", "utf-8")
+        if env:
+            process_env.update(env)
         result = subprocess.run(
             [
                 sys.executable,
@@ -45,7 +60,7 @@ class InitCliTest(unittest.TestCase):
             text=True,
             encoding="utf-8",
             errors="replace",
-            env=env,
+            env=process_env,
         )
         self.assertEqual(
             result.returncode,
@@ -291,6 +306,144 @@ class InitCliTest(unittest.TestCase):
         self.assertTrue((target / ".cursor" / "rules" / "sdd.mdc").is_file())
         self.assertFalse((target / ".claude").exists())
         self.assertFalse((target / ".codex").exists())
+
+    def test_explicit_agents_installs_codex_without_directory(self):
+        target = self.base / "explicit-codex"
+        target.mkdir()
+
+        payload, _ = self.run_init(
+            target, "--no-hooks", "--agents", "codex"
+        )
+
+        self.assertTrue(payload["ok"])
+        self.assertTrue(
+            (target / ".codex" / "skills" / "sdd" / "SKILL.md").is_file()
+        )
+        self.assertTrue(
+            (target / ".codex" / "prompts" / "sdd.md").is_file()
+        )
+
+    def test_explicit_agents_accepts_multiple_names_and_dedupes(self):
+        target = self.base / "explicit-multi"
+        target.mkdir()
+
+        payload, _ = self.run_init(
+            target,
+            "--no-hooks",
+            "--agents",
+            "claude, codex, codex",
+        )
+
+        self.assertTrue(payload["ok"])
+        install_paths = [
+            action["path"]
+            for action in payload["actions"]
+            if action["action"].startswith("install-")
+        ]
+        self.assertEqual(len(install_paths), len(set(install_paths)))
+        self.assertTrue(
+            (target / ".claude" / "skills" / "sdd" / "SKILL.md").is_file()
+        )
+        self.assertTrue(
+            (target / ".codex" / "prompts" / "sdd.md").is_file()
+        )
+
+    def test_explicit_agents_does_not_touch_unlisted_existing_agent(self):
+        target = self.base / "explicit-unlisted"
+        (target / ".claude").mkdir(parents=True)
+
+        payload, _ = self.run_init(
+            target, "--no-hooks", "--agents", "codex"
+        )
+
+        self.assertTrue(payload["ok"])
+        self.assertFalse((target / ".claude" / "skills").exists())
+        self.assertFalse((target / ".claude" / "commands").exists())
+        self.assertTrue(
+            (target / ".codex" / "skills" / "sdd" / "SKILL.md").is_file()
+        )
+
+    def test_no_agent_env_prints_actionable_notice(self):
+        target = self.base / "no-agent-env"
+        target.mkdir()
+
+        payload, _ = self.run_init(target, "--no-hooks")
+
+        self.assertTrue(payload["ok"])
+        warning = "\n".join(payload["warnings"])
+        self.assertIn("未检测到 agent 目录", warning)
+        self.assertIn("未安装 /sdd", warning)
+        self.assertIn("--agents", warning)
+        for name in (".claude", ".agents", ".codex", ".cursor"):
+            self.assertFalse((target / name).exists(), name)
+
+    def test_unknown_agent_errors_with_choices(self):
+        target = self.base / "unknown-agent"
+        target.mkdir()
+
+        payload, _ = self.run_init(
+            target, "--no-hooks", "--agents", "unknown", expect=1
+        )
+
+        error = "\n".join(payload["errors"])
+        self.assertIn("unknown", error)
+        self.assertIn("claude, agents, codex, cursor", error)
+
+    def test_empty_agent_list_errors(self):
+        target = self.base / "empty-agents"
+        target.mkdir()
+
+        payload, _ = self.run_init(
+            target, "--no-hooks", "--agents", "", expect=1
+        )
+
+        error = "\n".join(payload["errors"])
+        self.assertIn("不能为空", error)
+        self.assertIn("claude, agents, codex, cursor", error)
+
+    def test_agent_names_are_normalized(self):
+        target = self.base / "normalized-agents"
+        target.mkdir()
+
+        payload, _ = self.run_init(
+            target, "--no-hooks", "--agents", " Codex , .CLAUDE "
+        )
+
+        self.assertTrue(payload["ok"])
+        self.assertTrue(
+            (target / ".codex" / "skills" / "sdd" / "SKILL.md").is_file()
+        )
+        self.assertTrue(
+            (target / ".claude" / "skills" / "sdd" / "SKILL.md").is_file()
+        )
+
+    def test_invalid_agents_write_nothing(self):
+        target = self.base / "invalid-agents"
+        target.mkdir()
+        before = sorted(target.iterdir())
+
+        payload, _ = self.run_init(
+            target, "--no-hooks", "--agents", "bad", expect=1
+        )
+
+        self.assertFalse(payload["ok"])
+        self.assertEqual(sorted(target.iterdir()), before)
+
+    def test_explicit_agents_second_init_is_idempotent(self):
+        target = self.base / "explicit-idempotent"
+        target.mkdir()
+        self.run_init(target, "--no-hooks", "--agents", "codex")
+        skill = target / ".codex" / "skills" / "sdd" / "SKILL.md"
+        command = target / ".codex" / "prompts" / "sdd.md"
+        before = (skill.read_bytes(), command.read_bytes())
+
+        payload, _ = self.run_init(
+            target, "--no-hooks", "--agents", "codex"
+        )
+
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["actions"], [])
+        self.assertEqual((skill.read_bytes(), command.read_bytes()), before)
 
     def test_no_skill_skips_entry_points(self):
         target = self.base / "no-skill"
@@ -586,6 +739,64 @@ class InitCliTest(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
         self.assertTrue((target / "sdd" / "config.json").is_file())
+
+
+class AgentDetectionTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_codex_env_detected(self):
+        with mock.patch.dict(
+            os.environ, {"CODEX_THREAD_ID": "thread"}, clear=True
+        ):
+            result = skills_module.install_skills(self.base, apply=True)
+
+        self.assertEqual(result["agents"], [".codex"])
+        self.assertTrue(
+            (self.base / ".codex" / "skills" / "sdd" / "SKILL.md").is_file()
+        )
+
+    def test_claude_env_detected(self):
+        with mock.patch.dict(
+            os.environ, {"CLAUDE_CODE_SESSION_ID": "session"}, clear=True
+        ):
+            result = skills_module.install_skills(self.base, apply=True)
+
+        self.assertEqual(result["agents"], [".claude"])
+        self.assertTrue(
+            (self.base / ".claude" / "commands" / "sdd.md").is_file()
+        )
+
+    def test_cursor_env_detected(self):
+        with mock.patch.dict(
+            os.environ, {"CURSOR_CONVERSATION_ID": "conversation"}, clear=True
+        ):
+            result = skills_module.install_skills(self.base, apply=True)
+
+        self.assertEqual(result["agents"], [".cursor"])
+        self.assertTrue(
+            (self.base / ".cursor" / "rules" / "sdd.mdc").is_file()
+        )
+
+    def test_multiple_env_signals_detected(self):
+        with mock.patch.dict(
+            os.environ,
+            {"CODEX_THREAD_ID": "thread", "CURSOR_TRACE_ID": "trace"},
+            clear=True,
+        ):
+            result = skills_module.install_skills(self.base, apply=True)
+
+        self.assertEqual(result["agents"], [".codex", ".cursor"])
+        self.assertTrue(
+            (self.base / ".codex" / "skills" / "sdd" / "SKILL.md").is_file()
+        )
+        self.assertTrue(
+            (self.base / ".cursor" / "commands" / "sdd.md").is_file()
+        )
 
 
 class VersionConsistencyTest(unittest.TestCase):

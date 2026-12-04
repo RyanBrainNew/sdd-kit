@@ -19,7 +19,7 @@ from typing import Any, Iterator
 from .agents import merge_managed_block, sync_agents, verify_agents
 from .core import manifest_payload, verify_core, write_manifest
 from .explorer import detect_test_commands
-from .skills import install_skills
+from .skills import AGENT_CHOICE_TEXT, install_skills, parse_agents
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +38,12 @@ GITIGNORE_ENTRIES = (
     ".sdd/runtime/",
     ".sdd-allocations.json",
     ".sdd-allocations.lock",
+)
+
+NO_AGENT_WARNING = (
+    "未检测到 agent 目录，未安装 /sdd，可用 --agents 指定入口（可选值："
+    + AGENT_CHOICE_TEXT
+    + "）"
 )
 
 
@@ -94,6 +100,15 @@ def add_init_arguments(parser: argparse.ArgumentParser) -> None:
         help=(
             "do not install agent skills or explicit /sdd entry points "
             "for detected .claude/.agents/.codex/.cursor directories"
+        ),
+    )
+    parser.add_argument(
+        "--agents",
+        metavar="LIST",
+        default=None,
+        help=(
+            "comma-separated agent entry points to install even when their "
+            "directories are absent: " + AGENT_CHOICE_TEXT
         ),
     )
     parser.add_argument(
@@ -154,6 +169,18 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
     error = _validate_target(target)
     if error:
         return _fail(payload, error)
+
+    explicit_agents: list[str] | None = None
+    raw_agents = getattr(args, "agents", None)
+    if raw_agents is not None:
+        try:
+            explicit_agents = parse_agents(raw_agents)
+        except ValueError as exc:
+            return _fail(
+                payload,
+                str(exc),
+                command=f'sdd init --agents "{AGENT_CHOICE_TEXT}"',
+            )
 
     try:
         source, kit_root = _resolve_source(args.source)
@@ -310,11 +337,13 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     if not getattr(args, "no_skill", False):
-        skills = install_skills(target, apply)
+        skills = install_skills(target, apply, agents=explicit_agents)
         payload["actions"].extend(skills["actions"])
         payload["preserved"].extend(skills["preserved"])
         payload["warnings"].extend(skills["warnings"])
         payload["errors"].extend(skills["errors"])
+        if explicit_agents is None and not skills["agents"]:
+            payload["warnings"].append(NO_AGENT_WARNING)
     else:
         payload["warnings"].append(
             "agent skill/command 未安装 (--no-skill)"
