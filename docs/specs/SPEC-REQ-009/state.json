@@ -14,9 +14,9 @@
     "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
     "snapshot": "workflow.json"
   },
-  "state": "IMPLEMENTING",
+  "state": "PR_READY",
   "created_at": "2026-12-04T17:51:38+08:00",
-  "updated_at": "2026-12-05T00:39:26+08:00",
+  "updated_at": "2026-12-05T01:41:07+08:00",
   "pr_url": null,
   "history": [
     {
@@ -91,6 +91,169 @@
       "session_source": "CODEX_THREAD_ID",
       "source": "cli",
       "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:12:36+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-001",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:12:36+08:00",
+      "evidence": "T-001: 实现 --agents 解析/规范化与显式安装；python -m unittest tests.test_init.InitCliTest 的 7 个显式/非法参数用例通过；commit b2b1ff3",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-001",
+      "commit": "b2b1ff3",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:13:16+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-002",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:13:16+08:00",
+      "evidence": "T-002: 环境探测覆盖 CODEX_THREAD_ID/CLAUDE_CODE_SESSION_ID/CURSOR_CONVERSATION_ID，多个命中合并，无命中 warning 且退出 0；tests.test_init.AgentDetectionTest 5 个用例 + test_no_agent_env_prints_actionable_notice 通过；commit b2b1ff3",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-002",
+      "commit": "b2b1ff3",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:13:30+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-003",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:13:30+08:00",
+      "evidence": "T-003: 显式安装重复 init 幂等、块外编辑保留、块内哈希不匹配 preserved、无标记文件 preserved；4 个回归用例通过；commit b2b1ff3",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-003",
+      "commit": "b2b1ff3",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:14:01+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-004",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:14:02+08:00",
+      "evidence": "T-004: README/GUIDE add --agents usage and missing /sdd troubleshooting; tests.test_site ReadmeTests/GuideTests pass; commit 1a7da9d",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-004",
+      "commit": "1a7da9d",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:14:37+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-005",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T01:14:37+08:00",
+      "evidence": "T-005: bump 0.14.6, regenerate manifest; python -m unittest discover -s tests -v: 442 tests OK (skipped=3); verify-core and verify-agent pass; commit d6d4086",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-005",
+      "commit": "d6d4086",
+      "role": "implementer"
+    },
+    {
+      "state": "VERIFYING",
+      "at": "2026-12-05T01:14:37+08:00",
+      "evidence": "all tasks completed",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G4",
+      "role": "implementer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-009/tasks.md#plan",
+          "sha256": "f8a05da18a342803bfe9fcad7036b2d5cec092b48ffe1e152d0204080fabff9c",
+          "bytes": 9990
+        }
+      ]
+    },
+    {
+      "state": "PR_READY",
+      "at": "2026-12-05T01:41:07+08:00",
+      "evidence": "verification.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "1422c723289b",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G5",
+      "role": "verifier",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-009/verification.md",
+          "sha256": "2176338ff7d432168d84ec2d4e147afe9730c62b1ff3db1cea4ff9070f91b9ca",
+          "bytes": 26753
+        }
+      ]
     }
   ],
   "artifact_hashes": {
@@ -105,6 +268,12 @@
     },
     "G3": {
       "docs/specs/SPEC-REQ-009/tasks.md#plan": "f8a05da18a342803bfe9fcad7036b2d5cec092b48ffe1e152d0204080fabff9c"
+    },
+    "G4": {
+      "docs/specs/SPEC-REQ-009/tasks.md#plan": "f8a05da18a342803bfe9fcad7036b2d5cec092b48ffe1e152d0204080fabff9c"
+    },
+    "G5": {
+      "docs/specs/SPEC-REQ-009/verification.md": "2176338ff7d432168d84ec2d4e147afe9730c62b1ff3db1cea4ff9070f91b9ca"
     }
   },
   "approved_spec_digest": "43b3c22b0bb156a6b6a33eab0027570e06f68f39f4068df69574f99d64d72de6",
@@ -121,5 +290,5 @@
     }
   ],
   "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
-  "previous_state": "TASKS_READY"
+  "previous_state": "VERIFYING"
 }
