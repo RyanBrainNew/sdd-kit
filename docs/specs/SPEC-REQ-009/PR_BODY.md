@@ -8,7 +8,22 @@ Closes #70
 入口。Codex 用户通常没有 `.codex/`，在只有 `app/package.json` 的仓库执行 init
 会成功探测到 `npm test`，但不会创建任何 `/sdd` 入口。
 
-## 实现
+## Spec
+
+- Spec：`docs/specs/SPEC-REQ-009/spec.md`
+- Design：`docs/specs/SPEC-REQ-009/design.md`
+- Tasks：`docs/specs/SPEC-REQ-009/tasks.md`
+- Verification：`docs/specs/SPEC-REQ-009/verification.md`
+
+## Spec Items
+
+- FR-001 显式 agent 列表安装（AC-001-1、AC-001-2、AC-001-3）
+- FR-002 环境探测与无命中提示（AC-002-1 至 AC-002-5）
+- FR-003 参数校验（AC-003-1 至 AC-003-4）
+- FR-004 幂等、哈希与用户文件保护（AC-004-1 至 AC-004-4）
+- FR-005 文档与发布一致性（AC-005-1 至 AC-005-3）
+
+## Change Summary
 
 - 新增 `sdd init --agents <list>`，逗号分隔，支持 `claude,agents,codex,cursor`；
   目录不存在也会创建 skill 和命令入口。
@@ -53,6 +68,11 @@ sdd init --agents codex --project demo-agentless --no-hooks --json
   "未检测到 agent 目录，未安装 /sdd，可用 --agents 指定入口（可选值：claude, agents, codex, cursor）"
 ]
 ```
+
+## AC Verification
+
+全部 19 条 AC 已由 `docs/specs/SPEC-REQ-009/verification.md` 逐条映射到实际测试；
+新增单测覆盖显式安装、环境命中、无命中提示、非法名称、空列表、幂等与用户文件保护。
 
 ## 验证
 
