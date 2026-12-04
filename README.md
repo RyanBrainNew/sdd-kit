@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.14.5-5ee7a8)
+![version](https://img.shields.io/badge/version-0.14.6-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -63,8 +63,7 @@ sdd merge --spec SPEC-REQ-001 --human --evidence "交付已确认"
 
 ## 触发方式：显式 / 自动 / 兜底
 
-`sdd init` 检测 `.claude/`、`.agents/`、`.codex/`、`.cursor/` 后生成 skill 与入口
-（如 `/sdd`，`--no-skill` 可跳过）；重复 init 只更新未被用户改动的托管块。
+`sdd init` 检测或按 `--agents` 指定 `.claude/.agents/.codex/.cursor` 并生成 skill 与 `/sdd` 入口（`--no-skill` 可跳过）；重复 init 只更新未被用户改动的托管块。
 
 | 层 | 触发方式 | 确定性 |
 |---|---|---|
@@ -98,6 +97,7 @@ sdd init
 | `--test-command` | 探测不到，或要覆盖探测结果 | `sdd init --test-command "python -m pytest -q"` |
 | `--ci` | 需要生成 GitHub / GitLab CI 模板 | `sdd init --ci gitlab` |
 | `--commit-msg-mode` | 既有仓库使用 `feat(nav): ...` 约定 | `sdd init --commit-msg-mode loose` |
+| `--agents` | 仓库没有 agent 目录，或要指定入口 | `sdd init --agents codex,claude` |
 | `--target` | 从 sdd-kit 源码目录初始化另一个仓库；macOS / Linux 未安装 console script 时 | `python -m sdd init --target <repo>` |
 | `--force` | 升级或修复已接入仓库的核心 | `sdd init --force` |
 | `--dry-run` | 先看计划，不写文件 | `sdd init --dry-run` |
@@ -105,9 +105,9 @@ sdd init
 | `--no-hooks` / `--no-agent` / `--no-skill` | 暂不安装 hooks / 不改 `AGENTS.md` / 不生成 skill 与入口 | `sdd init --no-hooks` |
 | `--source` | 离线或指定核心来源 | `sdd init --source <kit>` |
 
-平台团队批量接入、试点选择和回滚步骤见 [ADOPTION.md](ADOPTION.md)。旧入口 `python bootstrap.py` 保留为兼容 shim，会打印弃用提示。
+为什么我的仓库没有 /sdd？没有 agent 目录时 init 会提示“未检测到 agent 目录，未安装 /sdd”；运行 `sdd init --agents codex`（可选 `claude,agents,codex,cursor`，逗号分隔）即可补装。
 
-Agent 每次会话从 `python -m sdd resume --json` 开始，读取 `next.action`；你不需要记 `DRAFT`、`SPEC_READY` 这些阶段名。
+平台团队批量接入、试点选择和回滚步骤见 [ADOPTION.md](ADOPTION.md)。旧入口 `python bootstrap.py` 保留为兼容 shim，会打印弃用提示。Agent 每次会话从 `python -m sdd resume --json` 开始，读取 `next.action`；你不需要记 `DRAFT`、`SPEC_READY` 这些阶段名。
 
 ## 它是怎么做到的（证据链）
 
@@ -211,8 +211,8 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 
 升级后运行 `python -m sdd manifest --write`、`verify-core`、`verify-agent` 和 `check --all --stage ci --check-git`。推广与回滚见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.14.5
-0.14.5 修复安装版入口被仓库旧 `sdd/` 遮蔽：Windows、PowerShell 与 POSIX shim 统一通过 `sdd/launcher.py` 隔离 CWD、优先运行安装版，并在仓库 `sdd/VERSION` 不一致时向 stderr 输出一行升级提示；`sdd doctor` 同时报告实际运行版本与来源。0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。0.14.0 让 Task Card 按 explorer 探测到的技术栈注入 `python` / `node` / `java` / `dotnet` / `cpp` 片段，多栈最多取 2 份且超长截断；`router.stack_prompts=false` 可关闭。0.13.1 让 explorer 探测任意嵌套 `package.json`（按 test → typecheck → lint → build 兜底），并为 `commit-msg` 增加 `strict` / `loose` 模式。0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面。
+## 当前版本 0.14.6
+0.14.6 新增 `sdd init --agents`：无 agent 目录的仓库也能显式安装 skill 与 `/sdd` 入口；未传时按 `CODEX_THREAD_ID`、Claude Code、Cursor 环境变量探测，仍无命中则明确提示“未检测到 agent 目录，未安装 /sdd”并给出补装命令。0.14.5 修复安装版入口被仓库旧 `sdd/` 遮蔽：Windows、PowerShell 与 POSIX shim 统一通过 `sdd/launcher.py` 隔离 CWD、优先运行安装版，并在仓库 `sdd/VERSION` 不一致时向 stderr 输出一行升级提示；`sdd doctor` 同时报告实际运行版本与来源。0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。0.14.0 让 Task Card 按 explorer 探测到的技术栈注入 `python` / `node` / `java` / `dotnet` / `cpp` 片段，多栈最多取 2 份且超长截断；`router.stack_prompts=false` 可关闭。0.13.1 让 explorer 探测任意嵌套 `package.json`（按 test → typecheck → lint → build 兜底），并为 `commit-msg` 增加 `strict` / `loose` 模式。0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面。
 
 | 状态 | 内容 |
 |---|---|
@@ -314,6 +314,6 @@ Copyright 2026 RyanBrainNew
 ---
 <div align="center">
 
-**SDD Kit 0.14.5** · 把 SDD 装进仓库
+**SDD Kit 0.14.6** · 把 SDD 装进仓库
 
 </div>

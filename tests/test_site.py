@@ -310,6 +310,15 @@ class ReadmeTests(unittest.TestCase):
             )
         self.assertIn("未开发", self.text)
 
+    def test_agents_option_documented(self):
+        self.assertIn("--agents", self.text)
+        for name in ("claude", "agents", "codex", "cursor"):
+            self.assertIn(name, self.text)
+
+    def test_missing_sdd_troubleshooting(self):
+        self.assertIn("为什么我的仓库没有 /sdd", self.text)
+        self.assertIn("未检测到 agent 目录", self.text)
+
 
 class GuideTests(unittest.TestCase):
     def setUp(self):
@@ -351,6 +360,15 @@ class GuideTests(unittest.TestCase):
             "python -m sdd check --all --stage ci --check-git",
         ):
             self.assertIn(command, self.guide)
+
+    def test_agents_option_documented(self):
+        self.assertIn("--agents", self.guide)
+        for name in ("claude", "agents", "codex", "cursor"):
+            self.assertIn(name, self.guide)
+
+    def test_missing_sdd_troubleshooting(self):
+        self.assertIn("为什么我的仓库没有 /sdd", self.guide)
+        self.assertIn("未检测到 agent 目录", self.guide)
 
 
 class LinkTests(unittest.TestCase):
