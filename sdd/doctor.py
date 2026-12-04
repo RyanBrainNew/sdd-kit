@@ -7,7 +7,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .agents import BEGIN_MARKER, END_MARKER
+from .launcher import local_core_version
 
 
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
@@ -333,10 +335,23 @@ def _check_version(root: Path) -> dict[str, str]:
 def _check_entry(root: Path) -> dict[str, str]:
     local_module = (root / "sdd" / "__main__.py").is_file()
     global_command = shutil.which("sdd")
+    package_root = Path(__file__).resolve().parents[1]
+    source = "仓库内核心" if package_root == root else "安装版核心"
+    message = (
+        f"当前运行 sdd {__version__}（{source}：{package_root}）"
+    )
+    repository_version = local_core_version(root)
     if local_module:
-        message = "使用 `python -m sdd`（仓库内模块）"
-        if global_command:
-            message += f"；也检测到全局 `sdd`：{global_command}"
+        message += "；仓库内 sdd/ 可用 `python -m sdd` 自举"
+    if repository_version and repository_version != __version__:
+        message += (
+            f"；仓库 sdd/VERSION={repository_version} 与运行版本不同，"
+            "可用 `sdd init --force` 升级（见 #69），"
+            "或加 `sdd --local` 显式运行仓库核心"
+        )
+    if global_command:
+        message += f"；全局入口：{global_command}"
+    if local_module:
         return _check(
             "entry",
             "入口可用",
@@ -349,7 +364,7 @@ def _check_entry(root: Path) -> dict[str, str]:
             "entry",
             "入口可用",
             "ok",
-            f"使用全局 `sdd`：{global_command}。",
+            message + "。",
             "无需修复。",
         )
     return _check(

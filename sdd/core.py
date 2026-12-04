@@ -1508,6 +1508,7 @@ PROTECTED_FILES = (
     "sdd/dashboard.py",
     "sdd/doctor.py",
     "sdd/explorer.py",
+    "sdd/launcher.py",
     "sdd/skills.py",
     "sdd/testing.py",
     "sdd/view.py",

@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.14.4-5ee7a8)
+![version](https://img.shields.io/badge/version-0.14.5-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -88,7 +88,7 @@ sdd init
 
 ### 接入后怎么确认真的生效
 
-在仓库根目录运行 `sdd doctor`。它只读检查 `sdd/` 是否已入 Git、`HEAD` 中的 `AGENTS.md` 是否含托管块、hooks 是否可用、`test_commands` 是否非空、版本是否一致以及入口是否可执行；每个失败项都给出修复命令。任何 error 都会返回非零退出码，warning 不影响退出码。
+在仓库根目录运行 `sdd doctor`。它只读检查 `sdd/` 是否已入 Git、`HEAD` 中的 `AGENTS.md` 是否含托管块、hooks 是否可用、`test_commands` 是否非空、版本是否一致以及入口是否可执行；每个失败项都给出修复命令。任何 error 都会返回非零退出码，warning 不影响退出码。装了新版却仍跑旧版时：安装入口直接执行安装版的 `sdd/launcher.py`，不会再让当前仓库里的旧 `sdd/` 静默遮蔽已安装 CLI；若 `sdd --version` 仍是旧版本，说明 PATH 里还是升级前的 shim，重新执行安装命令即可；若版本已是新版但 stderr 提示“repository sdd/VERSION is …”，运行 `sdd init --force` 升级项目核心（见 #69），两边版本相同不会提示；需要临时运行仓库内核心时显式执行 `sdd --local ...` 或 `python -m sdd ...`，`sdd --kit ...` 可显式声明使用安装版。
 
 可选参数只在需要时加：
 
@@ -211,8 +211,8 @@ python -m sdd init --target <repo> --source <new-sdd-kit> --force
 
 升级后运行 `python -m sdd manifest --write`、`verify-core`、`verify-agent` 和 `check --all --stage ci --check-git`。推广与回滚见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.14.4
-0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。0.14.0 让 Task Card 按 explorer 探测到的技术栈注入 `python` / `node` / `java` / `dotnet` / `cpp` 片段，多栈最多取 2 份且超长截断；`router.stack_prompts=false` 可关闭。0.13.1 让 explorer 探测任意嵌套 `package.json`（按 test → typecheck → lint → build 兜底），并为 `commit-msg` 增加 `strict` / `loose` 模式。0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面。
+## 当前版本 0.14.5
+0.14.5 修复安装版入口被仓库旧 `sdd/` 遮蔽：Windows、PowerShell 与 POSIX shim 统一通过 `sdd/launcher.py` 隔离 CWD、优先运行安装版，并在仓库 `sdd/VERSION` 不一致时向 stderr 输出一行升级提示；`sdd doctor` 同时报告实际运行版本与来源。0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。0.14.0 让 Task Card 按 explorer 探测到的技术栈注入 `python` / `node` / `java` / `dotnet` / `cpp` 片段，多栈最多取 2 份且超长截断；`router.stack_prompts=false` 可关闭。0.13.1 让 explorer 探测任意嵌套 `package.json`（按 test → typecheck → lint → build 兜底），并为 `commit-msg` 增加 `strict` / `loose` 模式。0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面。
 
 | 状态 | 内容 |
 |---|---|
@@ -314,6 +314,6 @@ Copyright 2026 RyanBrainNew
 ---
 <div align="center">
 
-**SDD Kit 0.14.4** · 把 SDD 装进仓库
+**SDD Kit 0.14.5** · 把 SDD 装进仓库
 
 </div>

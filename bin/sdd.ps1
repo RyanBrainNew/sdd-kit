@@ -1,14 +1,10 @@
 $ErrorActionPreference = "Stop"
 $kitRoot = Split-Path -Parent $PSScriptRoot
-if ($env:PYTHONPATH) {
-    $env:PYTHONPATH = "$kitRoot;$env:PYTHONPATH"
-} else {
-    $env:PYTHONPATH = $kitRoot
-}
+$launcher = Join-Path $kitRoot "sdd/launcher.py"
 $python = Get-Command python -ErrorAction SilentlyContinue
 if ($python) {
-    & $python.Source -m sdd @args
+    & $python.Source $launcher @args
 } else {
-    & py -3 -m sdd @args
+    & py -3 $launcher @args
 }
 exit $LASTEXITCODE

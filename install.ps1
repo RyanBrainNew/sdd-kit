@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$script:EmbeddedVersion = "0.14.4"
+$script:EmbeddedVersion = "0.14.5"
 
 function Write-Step {
     param([string]$Message)
@@ -235,17 +235,12 @@ try {
 @echo off
 setlocal
 set "SDD_KIT_ROOT=%~dp0.."
-if defined PYTHONPATH (
-  set "PYTHONPATH=%SDD_KIT_ROOT%;%PYTHONPATH%"
-) else (
-  set "PYTHONPATH=%SDD_KIT_ROOT%"
-)
 where python >nul 2>nul
 if errorlevel 1 goto usepy
-python -m sdd %*
+python "%SDD_KIT_ROOT%\sdd\launcher.py" %*
 exit /b %ERRORLEVEL%
 :usepy
-py -3 -m sdd %*
+py -3 "%SDD_KIT_ROOT%\sdd\launcher.py" %*
 exit /b %ERRORLEVEL%
 '@
         New-Item -ItemType Directory -Path $binDir -Force | Out-Null
@@ -268,21 +263,12 @@ exit /b %ERRORLEVEL%
         $env:Path = "$binDir;$env:Path"
     }
 
-    $oldPythonPath = $env:PYTHONPATH
-    $env:PYTHONPATH = if ($oldPythonPath) {
-        "$installFull;$oldPythonPath"
-    } else {
-        $installFull
-    }
-    try {
-        $installed = (Invoke-Python $python @("-m", "sdd", "--version")).Trim()
-    } finally {
-        if ($null -eq $oldPythonPath) {
-            Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
-        } else {
-            $env:PYTHONPATH = $oldPythonPath
-        }
-    }
+    $installed = (
+        Invoke-Python $python @(
+            (Join-Path $installFull "sdd/launcher.py"),
+            "--version"
+        )
+    ).Trim()
 
     Write-Step "Installed sdd $installed to $installFull"
     Write-Host ""

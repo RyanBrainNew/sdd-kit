@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.14.4。
+> 文中文件路径默认相对仓库根目录。当前版本 0.14.5。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.14.4`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.14.5`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -446,10 +446,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.14.4`、`git push origin v0.14.4`。
+2. 提交后打 tag 并推送：`git tag v0.14.5`、`git push origin v0.14.5`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.14.4 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.14.5 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -1197,6 +1197,7 @@ sdd/__main__.py
 sdd/agents.py
 sdd/cli.py
 sdd/core.py
+sdd/launcher.py
 sdd/agent-block.md
 sdd/agent-contract.md
 sdd/templates/
@@ -1367,6 +1368,7 @@ sdd/
   agent-contract.md           # SDD 详细契约
   core.py                     # Workspace 编排 + 会话指针
   cli.py                      # python -m sdd 入口
+  launcher.py                 # 安装版入口解析与版本提示
   explorer.py                 # 只读单仓/多仓事实地图
   scripts/sdd.py              # 唯一状态机
   templates/                  # Spec/Design/Tasks/Verification/Gates
@@ -1448,6 +1450,15 @@ Windows 下 Hook 由 Git Bash 执行。不要用 `--no-verify` 绕过。
 ### 14.9 共享 MCP 能不能直接改我本地 clone？
 
 不能。远端进程访问不到你电脑上的文件。共享 MCP 只做上下文、项目目录、Spec ID 预留和只读查询；写状态请用本地 CLI 或本地 stdio MCP。
+
+### 14.10 装了新版却仍跑旧版
+
+安装版入口通过 `sdd/launcher.py` 直接加载安装目录中的核心，不会把当前仓库的旧 `sdd/` 放在 `sys.path` 最前面。排查顺序：
+
+1. 运行 `sdd --version`。如果还是旧版本，说明 PATH 指向升级前的 shim；重新执行一次安装脚本。
+2. 运行 `sdd doctor`，`entry` 检查项会给出实际运行的版本和核心路径。
+3. 如果版本已更新，但 stderr 出现“repository sdd/VERSION is …”，说明项目核心需要升级：运行 `sdd init --force`（见 #69）。两边版本相同不会提示。
+4. 需要临时运行仓库内核心时显式执行 `sdd --local ...` 或 `python -m sdd ...`；`sdd --kit ...` 可显式声明使用安装版。
 
 ---
 
