@@ -17,6 +17,8 @@
 | PIT-0008 | pitfall | sdd/scripts/sdd.py, sdd/config.json, sdd/bootstrap.py, docs/GUIDE.md, tests/test_sdd.py | retro 2026-12-02 | 2026-12-02 | active | sdd/context/pitfalls/PIT-0008.md |
 | PIT-0009 | pitfall | sdd/manifest.json, sdd/VERSION, sdd/__init__.py, sdd/scripts/sdd.py, tests/test_ci_contract.py, tests/test_sdd.py | retro 2026-12-03 | 2026-12-03 | active | sdd/context/pitfalls/PIT-0009.md |
 | PIT-0010 | pitfall | tests/** | retro 2026-12-03 | 2026-12-03 | active | sdd/context/pitfalls/PIT-0010.md |
+| PIT-0011 | pitfall | sdd/launcher.py, bin/sdd, bin/sdd.cmd, bin/sdd.ps1, install.ps1, pyproject.toml, sdd/scripts/sdd.py, tests/test_launcher.py, tests/test_install_script.py | retro 2026-12-05 | 2026-12-05 | active | sdd/context/pitfalls/PIT-0011.md |
+| PIT-0012 | pitfall | .github/workflows/tests.yml, sdd/scripts/sdd.py, sdd/core.py, tests/test_sdd.py | retro 2026-12-05 | 2026-12-05 | active | sdd/context/pitfalls/PIT-0012.md |
 
 ## 样例
 
