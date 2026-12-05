@@ -7,7 +7,7 @@
     "sdd/agent-block.md": "3e1593455afc78428ce48c34c6cfcd3d8b8ff067426b2add0fd4bebb002a3134",
     "sdd/agent-contract.md": "7326e9e1d7ae5d633ba03d48c0839962d6ae82cf9b5b05e37a2345e574fac1b8",
     "sdd/agents.py": "c59773162b7547064fc4f41cf0e37666d91604009b206c055c290c0af67ea959",
-    "sdd/bootstrap.py": "4dcce1aeecde637933940dae3fd3dcfc0ebd0f5f7778e926fbf557286becf407",
+    "sdd/bootstrap.py": "cb9a79439045af9e644d34cba122baede61dfd59b575527339163c9cf364020c",
     "sdd/ci/github-actions.yml": "0b6c73229299ef3a8ca497da8a2d58f1e1b723597f56f6bf9b4f30f9d5cd5567",
     "sdd/ci/gitlab-ci.yml": "98474f464906e13e4cd0cc830e8cf426bb22944e72163f0a5fd9a6d1a10075c0",
     "sdd/cli.py": "aaff6209576eea60a9edbb1a969a32d69cd0a1475f4ef1f58e702e3a432e2fe4",

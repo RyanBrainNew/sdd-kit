@@ -225,7 +225,6 @@ class UpgradeCliTest(unittest.TestCase):
         self.assertTrue((root / "sdd" / "skills.py").is_file())
         self.assertEqual(verify_core(root), [])
 
-    @unittest.skip("implemented in T-002")
     def test_upgrade_refreshes_hooks(self):
         root = self.make_legacy_repo()
         self.run_upgrade(root)
@@ -324,7 +323,6 @@ class UpgradeCliTest(unittest.TestCase):
                 path,
             )
 
-    @unittest.skip("implemented in T-002")
     def test_upgrade_creates_prd_index_and_gitignore(self):
         root = self.make_legacy_repo()
         self.assertFalse((root / "docs" / "prd-index.md").exists())
@@ -337,7 +335,6 @@ class UpgradeCliTest(unittest.TestCase):
         self.assertIn(".sdd/runtime/", gitignore)
         self.assertEqual(gitignore.count(".sdd/runtime/"), 1)
 
-    @unittest.skip("implemented in T-002")
     def test_upgraded_workspace_passes_doctor(self):
         root = self.make_legacy_repo()
         self.run_upgrade(root)

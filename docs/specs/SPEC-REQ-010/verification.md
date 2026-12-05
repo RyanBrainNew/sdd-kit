@@ -22,6 +22,14 @@
 
 待填写。
 
+- Evidence recorded: Task T-001
+
+### Task T-001
+
+- At: 2026-12-05T16:51:14+08:00
+
+python -m unittest tests.test_upgrade.UpgradeCliTest -v: 17 tests OK (6 skipped for T-002/T-003); upgrade version gate/core copy/config merge/AGENTS top/dry-run verified; verify-core and verify-agent pass
+
 ## 4. 未运行
 
 None。

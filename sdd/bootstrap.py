@@ -456,7 +456,14 @@ def add_upgrade_arguments(parser: argparse.ArgumentParser) -> None:
         help="sdd-kit checkout or sdd directory to upgrade from",
     )
     parser.add_argument("--json", action="store_true")
-    parser.set_defaults(no_agent=False, no_skill=False)
+    parser.set_defaults(
+        no_agent=False,
+        no_skill=False,
+        no_hooks=False,
+        ci="none",
+        multi_repo=False,
+        prd_mode=None,
+    )
 
 
 def build_upgrade_parser(prog: str = "sdd upgrade") -> argparse.ArgumentParser:
@@ -629,6 +636,32 @@ def upgrade_repository(args: argparse.Namespace) -> dict[str, Any]:
         payload["actions"].append(
             {"action": "sync-agent", "path": "AGENTS.md"}
         )
+
+    if apply:
+        engine = _run_engine_init(target, args, apply, force=True)
+        payload["actions"].extend(engine["actions"])
+        payload["warnings"].extend(engine["warnings"])
+        payload["preserved"].extend(engine["preserved"])
+        payload["errors"].extend(engine["errors"])
+    else:
+        payload["actions"].extend(_upgrade_engine_plan(source, target))
+
+    additions, gitignore_text = _gitignore_plan(target)
+    if additions:
+        payload["actions"].append(
+            {"action": "update-gitignore", "path": ".gitignore"}
+        )
+        if apply:
+            (target / ".gitignore").write_text(
+                gitignore_text, encoding="utf-8"
+            )
+
+    for relative in _layout_plan(target):
+        payload["actions"].append(
+            {"action": "create-layout", "path": relative}
+        )
+        if apply:
+            (target / relative).mkdir(parents=True, exist_ok=True)
 
     manifest_changed, manifest_error = _sync_manifest(target, apply)
     if manifest_error:
@@ -977,8 +1010,50 @@ def _engine_plan(target: Path, args: argparse.Namespace) -> list[dict[str, Any]]
     return actions
 
 
+def _upgrade_engine_plan(
+    source: Path,
+    target: Path,
+) -> list[dict[str, Any]]:
+    actions: list[dict[str, Any]] = []
+    for relative in ("docs/specs", "sdd/reports"):
+        if not (target / relative).exists():
+            actions.append({"action": "create-layout", "path": relative})
+    if not (target / "docs" / "prd-index.md").exists():
+        actions.append(
+            {"action": "create-prd-index", "path": "docs/prd-index.md"}
+        )
+    for name in ("pre-commit", "commit-msg", "pre-push"):
+        source_path = source / "hooks" / name
+        destination = target / ".githooks" / name
+        relative = destination.relative_to(target).as_posix()
+        if not destination.is_file() or (
+            destination.read_bytes() != source_path.read_bytes()
+        ):
+            actions.append({"action": "install-hook", "path": relative})
+    if (target / ".git").exists():
+        current = subprocess.run(
+            ["git", "config", "--get", "core.hooksPath"],
+            cwd=target,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if (
+            current.returncode != 0
+            or current.stdout.strip() != ".githooks"
+        ):
+            actions.append(
+                {"action": "set-git-hooks", "path": ".githooks"}
+            )
+    return actions
+
+
 def _run_engine_init(
-    target: Path, args: argparse.Namespace, apply: bool
+    target: Path,
+    args: argparse.Namespace,
+    apply: bool,
+    force: bool = False,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "actions": [],
@@ -1005,6 +1080,8 @@ def _run_engine_init(
         command.append("--hooks")
     if getattr(args, "multi_repo", False):
         command.append("--multi-repo")
+    if force:
+        command.append("--force")
     env = os.environ.copy()
     env.setdefault("PYTHONIOENCODING", "utf-8")
     completed = subprocess.run(
