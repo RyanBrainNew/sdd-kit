@@ -96,7 +96,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.14.7"
+VERSION = "0.14.8"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
