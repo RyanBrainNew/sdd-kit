@@ -22,6 +22,14 @@
 
 待填写。
 
+- Evidence recorded: Task T-001
+
+### Task T-001
+
+- At: 2026-12-05T23:55:23+08:00
+
+python -m unittest (13 T-001 tests): 13 passed
+
 ## 4. 未运行
 
 None。
