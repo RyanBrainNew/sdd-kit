@@ -64,7 +64,7 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(len(lines), 1, result.stderr)
         self.assertIn(VERSION, lines[0])
         self.assertIn("0.11.2", lines[0])
-        self.assertIn("sdd init --force", lines[0])
+        self.assertIn("sdd upgrade", lines[0])
         self.assertIn("#69", lines[0])
 
     def test_old_local_package_does_not_hide_new_commands(self):

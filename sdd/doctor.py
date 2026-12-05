@@ -293,7 +293,7 @@ def _check_version(root: Path) -> dict[str, str]:
             "版本一致",
             "error",
             "sdd/VERSION 不存在。",
-            "重新执行 `python -m sdd init --force`，再运行 `python -m sdd manifest --write`。",
+            "运行 `python -m sdd upgrade`，或重新执行 `python -m sdd init --force`。",
         )
     if not manifest_path.is_file():
         return _check(
@@ -346,7 +346,7 @@ def _check_entry(root: Path) -> dict[str, str]:
     if repository_version and repository_version != __version__:
         message += (
             f"；仓库 sdd/VERSION={repository_version} 与运行版本不同，"
-            "可用 `sdd init --force` 升级（见 #69），"
+            "可用 `sdd upgrade` 升级（见 #69），"
             "或加 `sdd --local` 显式运行仓库核心"
         )
     if global_command:

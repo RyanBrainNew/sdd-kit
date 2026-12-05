@@ -60,7 +60,7 @@ def format_version_warning(
         f"[sdd] warning: running installed sdd {installed_version}, but "
         f"repository sdd/VERSION is {repository_version} at "
         f"{Path(root).expanduser()}; ignoring the repository core. "
-        "Upgrade with `sdd init --force` (see #69)."
+        "Upgrade with `sdd upgrade` (see #69)."
     )
 
 
