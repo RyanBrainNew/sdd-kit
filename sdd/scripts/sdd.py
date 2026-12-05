@@ -96,7 +96,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.14.7"
+VERSION = "0.14.8"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
@@ -4970,7 +4970,8 @@ def check_git(root: Path, spec_id: str, state: str = "DRAFT") -> list[str]:
     base, _ = resolve_merge_base(root)
     if not base:
         return [
-            "无法确定 merge-base；需要 origin/main、main 或 master 之一"
+            "无法确定 merge-base；需要 origin/main、main 或 master 之一；"
+            "CI 需完整历史（checkout 设 fetch-depth: 0）"
         ]
     try:
         config = load_config(root)

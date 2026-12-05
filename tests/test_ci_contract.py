@@ -39,6 +39,11 @@ class CiWorkflowTests(SddFlowBase):
             "python -m sdd check --all --stage ci --check-git",
             workflow,
         )
+        self.assertIn("fetch-depth: 0", workflow)
+        self.assertRegex(
+            workflow,
+            r"(?m)^\s*# .*merge-base",
+        )
         self.assertNotIn("continue-on-error", workflow)
         self.assertIn("python -m unittest discover -s tests -v", workflow)
         self.assertIn("security:", workflow)
