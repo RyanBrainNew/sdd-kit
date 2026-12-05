@@ -20,6 +20,7 @@
 | SDD-GH-070 | https://github.com/RyanBrainNew/sdd-kit/issues/70 | current | FEAT-011 | SPEC-REQ-009 | SDD-GH-070 | 0 |
 | SDD-GH-069 | https://github.com/RyanBrainNew/sdd-kit/issues/69 | current | FEAT-012 | SPEC-REQ-010 | 为旧版本初始化的项目提供一次性升级路径 | 0 |
 | SDD-GH-074 | https://github.com/RyanBrainNew/sdd-kit/issues/74 | current | FEAT-013 | SPEC-REQ-011 | CI 浅克隆导致 Spec PR 在 PR_READY 必红 | 0 |
+| SDD-GH-076 | https://github.com/RyanBrainNew/sdd-kit/issues/76 | current | FEAT-014 | SPEC-REQ-012 | 在 agent 对话内完成 approve/merge 人工 Gate（一次性口令） | 0 |
 
 ## FEAT 映射
 
@@ -82,3 +83,10 @@
 | FEAT-013 | SDD-GH-074 | SPEC-REQ-011 | FR-002 | AC-002-1, AC-002-2, AC-002-3 |
 | FEAT-013 | SDD-GH-074 | SPEC-REQ-011 | FR-003 | AC-003-1 |
 | FEAT-013 | SDD-GH-074 | SPEC-REQ-011 | FR-004 | AC-004-1 |
+| FEAT-014 | SDD-GH-076 | SPEC-REQ-012 | FR-001 | AC-001-1, AC-001-2, AC-001-3, AC-001-4 |
+| FEAT-014 | SDD-GH-076 | SPEC-REQ-012 | FR-002 | AC-002-1, AC-002-2, AC-002-3 |
+| FEAT-014 | SDD-GH-076 | SPEC-REQ-012 | FR-003 | AC-003-1, AC-003-2, AC-003-3 |
+| FEAT-014 | SDD-GH-076 | SPEC-REQ-012 | FR-004 | AC-004-1, AC-004-2, AC-004-3, AC-004-4, AC-004-5 |
+| FEAT-014 | SDD-GH-076 | SPEC-REQ-012 | FR-005 | AC-005-1, AC-005-2, AC-005-3 |
+| FEAT-014 | SDD-GH-076 | SPEC-REQ-012 | FR-006 | AC-006-1, AC-006-2, AC-006-3 |
+| FEAT-014 | SDD-GH-076 | SPEC-REQ-012 | FR-007 | AC-007-1, AC-007-2 |
