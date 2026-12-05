@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.14.8。
+> 文中文件路径默认相对仓库根目录。当前版本 0.15.0。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.14.8`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.15.0`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -351,12 +351,14 @@ DRAFT
 |---|---|---|
 | 1 | 给一个工作项 | 例如“按 srdcloud-553377 做这次需求”，不需要说当前阶段 |
 | 2 | 审 Spec | 看 `docs/specs/<Spec ID>/spec.md` 的范围、AC、未决问题 |
-| 3 | 执行 Spec 确认 | `python -m sdd approve --spec <Spec ID> --human --evidence "需求已确认"` |
+| 3 | 在对话内确认 Spec | Agent 展示范围摘要并运行 `approve --request`；你回复“确认 <口令>”，Agent 再执行 `approve --confirm <code>` |
 | 3a | 审批后范围变化 | Agent 先 `python -m sdd change --spec <Spec ID> --reason "..."`；人审 change-set 后执行 `reapprove --human` |
-| 4 | 确认交付 | 看 `PR_BODY.md`、AC 证据、diff、CI；确认后执行 `python -m sdd merge --spec <Spec ID> --human --evidence "交付已确认"` |
+| 4 | 在对话内确认交付 | 看 `PR_BODY.md`、AC 证据、diff、CI；Agent 运行 `merge --request`，你回复口令，Agent 再执行 `merge --confirm <code>` |
 | 5 | 审 PR 并合并 | Agent 用 `PR_BODY.md` 创建 PR；管理员按仓库规则审核合并 |
 
-**这就是正常流程的全部人工步骤。**
+**这就是正常流程的全部人工步骤。** 口令默认 30 分钟、单次有效，并绑定当前
+`spec.md` / `PR_BODY.md` 摘要；重复、过期、Spec/Gate 不符或摘要变化都会被拒绝。
+不要让用户切到终端；旧 `--human` 只是兼容路径。
 
 ### 4.3 例外：什么时候人会额外被打断？
 
@@ -457,10 +459,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.14.8`、`git push origin v0.14.8`。
+2. 提交后打 tag 并推送：`git tag v0.15.0`、`git push origin v0.15.0`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.14.8 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.15.0 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -715,20 +717,32 @@ python -m sdd submit --spec SPEC-ORDER-001 --artifact spec.md `
   "human_checkpoint": {
     "required": true,
     "type": "spec_approval",
-    "command": "python -m sdd approve --spec SPEC-ORDER-001 --human --evidence \"需求已确认\""
+    "command": "python -m sdd approve --spec SPEC-ORDER-001 --request --json",
+    "confirm_command": "python -m sdd approve --spec SPEC-ORDER-001 --confirm <code> --evidence \"<用户原话>\"",
+    "message": "展示摘要和口令有效期，收到人类回复后再执行 --confirm；不要让用户切到终端。"
   }
 }
 ```
 
 Agent 到这里必须停。
 
-### 6.3 人确认 Spec
+### 6.3 在对话内确认 Spec
 
 ```powershell
-python -m sdd approve --spec SPEC-ORDER-001 --human --evidence "需求已确认"
+python -m sdd approve --spec SPEC-ORDER-001 --request --json
 ```
 
-没有 `--human` 会被拒绝。这一步同时生成 G0/G1 报告。
+输出 `code`、`digest`、`expires_at` 和一行可直接发给用户的提示，例如
+“请在对话里回复：确认 7K2M-9QX4（30 分钟内有效）”。人类回复后执行：
+
+```powershell
+python -m sdd approve --spec SPEC-ORDER-001 --confirm 7K2M-9QX4 `
+  --evidence "范围没问题，可以继续"
+```
+
+这一步同时生成 G0/G1 报告；`state.history` 记录 `actor=human`、`channel=chat`、
+`approver`、`evidence`、`digest` 和 `code_fingerprint`。没有 `--human` 或有效
+`--confirm` 会被拒绝。旧终端路径 `approve --human` 仍可用。
 
 ### 6.4 自动完成 Design 和 Tasks
 
@@ -785,13 +799,21 @@ python -m sdd report --spec SPEC-ORDER-001 --json
 
 `PR_BODY.md` 仍保留 T-02 需要的 Spec 文件列表、Spec Item 列表和 AC 验证清单。
 
-### 6.8 人确认交付，随后创建 PR
+### 6.8 在对话内确认交付，随后创建 PR
 
 ```powershell
-python -m sdd merge --spec SPEC-ORDER-001 --human --evidence "交付已确认"
+python -m sdd merge --spec SPEC-ORDER-001 --request --json
 ```
 
-没有 `--human` 会被拒绝。CLI 会再跑一次 CI 级校验；通过后状态机进入 `MERGED`。
+Agent 展示交付摘要、口令和有效期；人类回复后执行：
+
+```powershell
+python -m sdd merge --spec SPEC-ORDER-001 --confirm 7K2M-9QX4 `
+  --evidence "交付已确认"
+```
+
+没有 `--human` 或有效 `--confirm` 会被拒绝。CLI 会再跑一次 CI 级校验；通过后
+状态机进入 `MERGED`。旧终端路径 `merge --human` 仍可用。
 之后 Agent 用 `PR_BODY.md` 创建 PR，并登记 URL：
 
 ```powershell

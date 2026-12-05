@@ -26,7 +26,7 @@
           <circle cx="22" cy="24" r="2" fill="currentColor"/>
         </svg>
         <span class="brand-name">SDD Kit</span>
-        <span class="brand-version">0.14.8</span>
+        <span class="brand-version">0.15.0</span>
       </a>
 
       <nav class="nav-links" id="nav-links" aria-label="主导航">
@@ -238,18 +238,18 @@ sdd init</code></pre>
             <p class="micro">Agent 会运行 <code>python -m sdd resume --json</code>，按 <code>next.action</code> 推进，只在人工检查点停下。</p>
           </article>
           <article class="quick-card">
-            <span class="quick-step">③ 终端 · 两次人工确认</span>
+            <span class="quick-step">③ 对话 · 两次人工确认</span>
             <h3>确认</h3>
             <div class="code">
-              <div class="code-bar"><span>powershell</span><button class="copy" type="button" data-copy>复制</button></div>
-              <pre><code>sdd approve --spec &lt;spec&gt; --human --evidence "需求已确认"
-sdd merge --spec &lt;spec&gt; --human --evidence "交付已确认"</code></pre>
+              <div class="code-bar"><span>chat</span><button class="copy" type="button" data-copy>复制</button></div>
+              <pre><code>Agent：请在对话里回复：确认 7K2M-9QX4（30 分钟内有效）
+你：确认 7K2M-9QX4</code></pre>
             </div>
-            <p class="micro"><code>approve</code> / <code>merge</code> 必须由人执行；Agent 会把确切命令给你。</p>
+            <p class="micro">Agent 只在你回复口令后执行 <code>--confirm</code>；口令单次有效，旧 <code>--human</code> 终端路径保留。</p>
           </article>
         </div>
         <p class="micro">可选参数与平台批量接入见 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/sdd/README.md">sdd/README.md</a> 与 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/ADOPTION.md">ADOPTION.md</a>。Agent 与 CI 仍会运行 <code>python -m sdd verify-core</code>、<code>python -m sdd verify-agent</code> 和 <code>sdd check --all --stage ci</code>。</p>
-        <a class="section-next" href="#roadmap">06 / 现状：0.14.8 已闭环 <span>→</span></a>
+        <a class="section-next" href="#roadmap">06 / 现状：0.15.0 已闭环 <span>→</span></a>
       </div>
     </section>
 
@@ -257,13 +257,13 @@ sdd merge --spec &lt;spec&gt; --human --evidence "交付已确认"</code></pre>
       <div class="container">
         <div class="section-head">
           <p class="section-no">06 / 现状</p>
-          <h2 id="roadmap-title">0.14.8，从探索到交付闭环。</h2>
-          <p class="section-lead">README 已按受众重写；init 与 verify 会共享同一套测试命令探测。流程、证据、运行视图、统一初始化、跨 Spec 总览与仓库探索都已落地。下一项公开在 Issues。</p>
+          <h2 id="roadmap-title">0.15.0，人工 Gate 回到对话。</h2>
+          <p class="section-lead">Spec 与交付确认改用一次性口令：Agent 展示摘要和有效期，人回复一句即可推进。流程、证据、运行视图、统一初始化、跨 Spec 总览与仓库探索都已落地。下一项公开在 Issues。</p>
         </div>
         <div class="status-strip">
           <div class="status-item">
-            <span class="status-label">0.14.8 · 已交付</span>
-            <p class="status-text">CI 浅克隆 merge-base 修复 · 多仓 M-01 <code>repos.yaml</code> 与 <code>sdd repos check</code> · 跨仓 <code>Change-Set</code> · 报告证据纪律 · Task Card 技术栈片段 · 嵌套 package.json 探测 · commit-msg strict/loose · 接入体检 <code>sdd doctor</code> · 跨 Spec 总览 <code>sdd dashboard</code> · 只读事实地图 <code>sdd explorer</code></p>
+            <span class="status-label">0.15.0 · 已交付</span>
+            <p class="status-text">对话内一次性口令确认 <code>approve --request/--confirm</code> · 摘要绑定与单次使用 · 审计 <code>channel=chat</code> · CI 浅克隆 merge-base 修复 · 多仓 M-01 · 报告证据纪律 · 接入体检 <code>sdd doctor</code> · 跨 Spec 总览 <code>sdd dashboard</code></p>
           </div>
           <div class="status-item">
             <span class="status-label">0.9.9 · 已交付</span>
@@ -353,7 +353,7 @@ sdd merge --spec &lt;spec&gt; --human --evidence "交付已确认"</code></pre>
           <span class="brand-name">SDD Kit</span>
         </a>
         <p>把 SDD 装进仓库，让 Agent 按同一套规则交付。</p>
-        <p class="footer-fine">0.14.8 · Apache-2.0 · © 2026 SDD Kit</p>
+        <p class="footer-fine">0.15.0 · Apache-2.0 · © 2026 SDD Kit</p>
       </div>
       <nav class="footer-links" aria-label="文档链接">
         <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/README.md">README</a>

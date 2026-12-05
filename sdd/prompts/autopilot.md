@@ -46,7 +46,7 @@ sdd_session(project)
 5. 读取返回的 `next`。如果 `ok=false`，按 `errors` 修复并重新提交同一个 artifact；
    不要跳过失败项，也不要直接改 `state.json`。
 6. 如果返回 `awaiting_human_approval=true` 或 `human_checkpoint.required=true`，
-   停止当前自动循环，把检查点、工件路径和命令原样告诉开发者。
+   停止当前自动循环，按下面“停止点”发起对话内确认。
 7. 人类处理完后，下一次会话从 `sdd_session` 继续；不要重新创建 spec。
 
 ## 停止点
@@ -55,8 +55,15 @@ sdd_session(project)
 
 | 检查点 | 谁做 | 你要做什么 |
 |---|---|---|
-| `spec_approval` | 人类运行 `python -m sdd approve --human` | 提交 spec 后停止，不写 design |
-| `delivery_confirmation` | 人类确认交付并运行 `python -m sdd merge --human` | 生成 PR_BODY 后停止；确认前不要创建 PR |
+| `spec_approval` | 人在对话回复口令 | 提交 spec 后停止；展示范围摘要，运行 `approve --request`，把口令和有效期发给用户，收到回复后 `approve --confirm <code>` |
+| `delivery_confirmation` | 人在对话回复口令 | 生成 PR_BODY 后停止；展示交付摘要，运行 `merge --request`，收到回复后 `merge --confirm <code>`；确认前不要创建 PR |
+
+对话内确认规则：
+
+- 必须让用户看到当前工件摘要和口令有效期，例如
+  “请在对话里回复：确认 7K2M-9QX4（30 分钟内有效）”。
+- 不要自行生成、猜测或复用口令；用户没有回复时不要执行 `--confirm`。
+- 不要让用户切到终端；旧 `--human` 路径只是兼容选项。
 
 只有出现以下情况才额外停下来问人，而且只问一个具体问题：
 
@@ -92,8 +99,10 @@ sdd_session(project)
 `next.action == "confirm_merge"` 时：
 
 1. 确认 `PR_BODY.md` 已生成。
-2. 不要创建 PR，把工件路径和 `human_checkpoint.command` 交给人类。
-3. 等人类确认交付后再继续。
+2. 展示交付范围摘要，运行 `sdd merge --request` 获取一次性口令。
+3. 把口令和有效期发给人类，等人类在对话里回复后运行
+   `sdd merge --confirm <code> --evidence "<用户原话>"`。
+4. 人类确认前不要创建 PR。
 
 `next.action == "open_pr"` 时（此时已是 `MERGED`）：
 

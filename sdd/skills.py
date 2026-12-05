@@ -63,6 +63,24 @@ python -m sdd start-work --work-item <work-item> --issue-url "<url>" --workflow 
 
 然后读取返回的 `next.action`，按 `next.submit_with` 提交。
 `approve`、`reapprove`、`merge`、`unblock`、`rewind`、`waive` 只能由人执行。
+
+## 4. 人工 Gate：在对话内确认
+
+到 `human_checkpoint.required=true` 时，不要让用户切换终端，按下面顺序处理：
+
+1. 先在对话里展示范围摘要：Spec 确认展示标题、In-Scope 和关键 AC；
+   交付确认展示 diff 概要、验证结论和 PR_BODY 要点。
+2. 运行
+   `python -m sdd approve --spec <spec> --request --json`
+   （交付确认用 `python -m sdd merge --spec <spec> --request --json`）。
+3. 把返回的 `instruction` 原样发给用户，例如
+   “请在对话里回复：确认 7K2M-9QX4（30 分钟内有效）”，并说明摘要和有效期。
+4. 等待用户回复口令；收到后运行
+   `python -m sdd approve --spec <spec> --confirm <code> --evidence "<用户原话>"`
+   （交付确认用 `sdd merge ... --confirm <code>`）。
+5. 不要自行生成、猜测或复用口令；用户没有回复时不要执行 `--confirm`。
+
+旧 `--human` 终端路径仍然可用；默认主路径是对话内确认。
 """
 
 COMMAND_PREFIX = """\

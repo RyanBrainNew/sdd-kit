@@ -12,16 +12,19 @@ import ast
 import fnmatch
 import glob
 import hashlib
+import hmac
 import importlib.util
 import json
 import os
 import re
+import secrets
 import shutil
 import statistics
 import subprocess
 import sys
 import time
-from datetime import datetime
+from contextlib import contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -96,7 +99,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.14.8"
+VERSION = "0.15.0"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
@@ -189,6 +192,16 @@ GATE_ARTIFACTS = {
     "G3": ("tasks.md#plan",),
     "G4": ("tasks.md#plan",),
     "G5": ("verification.md",),
+}
+
+APPROVAL_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+APPROVAL_CODE_LENGTH = 8
+APPROVAL_DEFAULT_TTL_SECONDS = 30 * 60
+APPROVAL_MAX_TTL_SECONDS = 30 * 24 * 60 * 60
+APPROVAL_DIR_RELATIVE = Path(".sdd") / "runtime" / "approvals"
+APPROVAL_GATE_ARTIFACTS = {
+    "approve_spec": ("spec.md", "spec.md"),
+    "confirm_delivery": ("PR_BODY.md", "spec.md"),
 }
 
 TEXT_ARTIFACT_SUFFIXES = {".md", ".json", ".yaml", ".yml", ".txt"}
@@ -689,6 +702,257 @@ def git_head_sha(root: Path) -> str:
     if result.returncode != 0:
         return ""
     return result.stdout.strip()
+
+
+def approval_directory(root: Path) -> Path:
+    return root / APPROVAL_DIR_RELATIVE
+
+
+def parse_approval_ttl(value: Optional[str]) -> int:
+    if value is None or not str(value).strip():
+        return APPROVAL_DEFAULT_TTL_SECONDS
+    text = str(value).strip().lower()
+    match = re.fullmatch(r"(\d+)([smhd]?)", text)
+    if not match:
+        raise SddError(
+            f"无效的 --ttl：{value}；支持 90s、30m、2h、1d 或整数分钟"
+        )
+    amount = int(match.group(1))
+    unit = match.group(2) or "m"
+    seconds = amount * {"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+    if seconds <= 0:
+        raise SddError("--ttl 必须大于 0")
+    if seconds > APPROVAL_MAX_TTL_SECONDS:
+        raise SddError("--ttl 不能超过 30 天")
+    return seconds
+
+
+def approval_ttl_label(seconds: int) -> str:
+    if seconds % 3600 == 0:
+        return f"{seconds // 3600} 小时"
+    if seconds % 60 == 0:
+        return f"{seconds // 60} 分钟"
+    return f"{seconds} 秒"
+
+
+def canonical_approval_code(value: Any) -> str:
+    raw = re.sub(r"[^A-Za-z0-9]", "", str(value or "")).upper()
+    if len(raw) != APPROVAL_CODE_LENGTH or any(
+        character not in APPROVAL_CODE_ALPHABET for character in raw
+    ):
+        raise SddError("确认口令格式不正确；请使用 --request 重新获取")
+    return f"{raw[:4]}-{raw[4:]}"
+
+
+def approval_code_fingerprint(code: str) -> str:
+    return hashlib.sha256(
+        canonical_approval_code(code).encode("utf-8")
+    ).hexdigest()
+
+
+def new_approval_code() -> str:
+    raw = "".join(
+        secrets.choice(APPROVAL_CODE_ALPHABET)
+        for _ in range(APPROVAL_CODE_LENGTH)
+    )
+    return f"{raw[:4]}-{raw[4:]}"
+
+
+def approval_record_path(root: Path, code: str) -> Path:
+    return approval_directory(root) / f"{canonical_approval_code(code)}.json"
+
+
+def approval_timestamp(value: Any) -> Optional[datetime]:
+    parsed = parse_timestamp(value)
+    return parsed
+
+
+@contextmanager
+def approval_lock(root: Path, code: str) -> Iterable[None]:
+    path = approval_record_path(root, code).with_suffix(".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        handle = os.open(
+            path,
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+            0o600,
+        )
+    except FileExistsError as exc:
+        raise SddError("确认口令正在兑换，请稍后重试") from exc
+    try:
+        yield
+    finally:
+        os.close(handle)
+        path.unlink(missing_ok=True)
+
+
+def write_approval_record(path: Path, record: dict[str, Any]) -> None:
+    atomic_write_json(path, record)
+
+
+def issue_approval_code(
+    root: Path,
+    directory: Path,
+    spec_id: str,
+    gate: str,
+    ttl_seconds: int,
+) -> dict[str, Any]:
+    if gate not in APPROVAL_GATE_ARTIFACTS:
+        raise SddError(f"不支持的人工 Gate：{gate}")
+    artifact_name, spec_artifact_name = APPROVAL_GATE_ARTIFACTS[gate]
+    artifact_path = directory / artifact_name
+    spec_path = directory / spec_artifact_name
+    if not artifact_path.is_file():
+        raise SddError(f"确认工件不存在：{artifact_name}")
+    if not spec_path.is_file():
+        raise SddError("spec.md 不存在，无法绑定确认口令")
+    created = datetime.now().astimezone()
+    expires = created + timedelta(seconds=ttl_seconds)
+    digest = artifact_sha256(artifact_path)
+    spec_digest = artifact_sha256(spec_path)
+    folder = approval_directory(root)
+    folder.mkdir(parents=True, exist_ok=True)
+    for _ in range(32):
+        code = new_approval_code()
+        path = approval_record_path(root, code)
+        record = {
+            "schema": 1,
+            "code_fingerprint": approval_code_fingerprint(code),
+            "gate": gate,
+            "spec": spec_id,
+            "artifact": artifact_path.relative_to(root).as_posix(),
+            "digest": digest,
+            "spec_artifact": spec_path.relative_to(root).as_posix(),
+            "spec_digest": spec_digest,
+            "created_at": created.isoformat(timespec="seconds"),
+            "expires_at": expires.isoformat(timespec="seconds"),
+            "ttl_seconds": ttl_seconds,
+            "used_at": None,
+            "used_by": None,
+        }
+        try:
+            handle = os.open(
+                path,
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                0o600,
+            )
+        except FileExistsError:
+            continue
+        try:
+            with os.fdopen(
+                handle, "w", encoding="utf-8", newline="\n"
+            ) as stream:
+                json.dump(record, stream, ensure_ascii=False, indent=2)
+                stream.write("\n")
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        record["code"] = code
+        return record
+    raise SddError("无法生成唯一确认口令，请稍后重试")
+
+
+def load_approval_record(root: Path, code: str) -> dict[str, Any]:
+    path = approval_record_path(root, code)
+    if not path.is_file():
+        raise SddError("确认口令不存在或已失效；请重新运行 --request")
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SddError("确认口令记录损坏；请重新运行 --request") from exc
+    if not isinstance(record, dict):
+        raise SddError("确认口令记录损坏；请重新运行 --request")
+    expected = approval_code_fingerprint(code)
+    actual = str(record.get("code_fingerprint") or "")
+    if not hmac.compare_digest(expected, actual):
+        raise SddError("确认口令不存在或已失效；请重新运行 --request")
+    return record
+
+
+def redeem_approval_code(
+    root: Path,
+    spec_id: str,
+    gate: str,
+    code: str,
+    approver: str,
+) -> dict[str, Any]:
+    code = canonical_approval_code(code)
+    with approval_lock(root, code):
+        record = load_approval_record(root, code)
+        record_gate = str(record.get("gate") or "")
+        if record_gate != gate:
+            raise SddError(
+                f"确认口令用途不符：口令用于 {record_gate or '未知 Gate'}，"
+                f"当前需要 {gate}"
+            )
+        record_spec = str(record.get("spec") or "")
+        if record_spec != spec_id:
+            raise SddError(
+                f"确认口令与 Spec 不符：口令绑定 {record_spec or '未知'}，"
+                f"当前是 {spec_id}"
+            )
+        if record.get("used_at"):
+            raise SddError(
+                f"确认口令已使用（{record.get('used_at')}）；"
+                "请重新运行 --request"
+            )
+        expires = approval_timestamp(record.get("expires_at"))
+        if expires is None or datetime.now().astimezone() > expires:
+            raise SddError(
+                f"确认口令已过期（{record.get('expires_at') or '未知'}）；"
+                "请重新运行 --request"
+            )
+        artifact = root / str(record.get("artifact") or "")
+        if not artifact.is_file():
+            raise SddError(
+                f"确认工件不存在：{record.get('artifact')}；"
+                "请重新运行 --request"
+            )
+        if not hmac.compare_digest(
+            artifact_sha256(artifact), str(record.get("digest") or "")
+        ):
+            raise SddError(
+                f"确认内容已变化：{record.get('artifact')} 的摘要与口令"
+                "绑定不一致，请重新运行 --request 并确认最新版本"
+            )
+        spec_artifact = root / str(record.get("spec_artifact") or "")
+        spec_digest = str(record.get("spec_digest") or "")
+        if spec_digest:
+            if not spec_artifact.is_file() or not hmac.compare_digest(
+                artifact_sha256(spec_artifact), spec_digest
+            ):
+                raise SddError(
+                    "确认内容已变化：spec.md 的摘要与口令绑定不一致，"
+                    "请重新运行 --request 并确认最新版本"
+                )
+        record["used_at"] = now()
+        record["used_by"] = approver
+        write_approval_record(approval_record_path(root, code), record)
+        record["code"] = code
+        return record
+
+
+def chat_confirmation_evidence(code: str, evidence: Optional[str]) -> str:
+    canonical = canonical_approval_code(code)
+    if evidence and str(evidence).strip():
+        return f"{str(evidence).strip()}（对话内确认 {canonical}）"
+    return f"对话内确认 {canonical}"
+
+
+def approval_mode(args: argparse.Namespace) -> str:
+    request = bool(getattr(args, "request", False))
+    confirm = str(getattr(args, "confirm", "") or "").strip()
+    human = bool(getattr(args, "human", False))
+    selected = int(request) + int(bool(confirm)) + int(human)
+    if selected > 1:
+        raise SddError("--request、--confirm、--human 只能选择一个")
+    if request:
+        return "request"
+    if confirm:
+        return "confirm"
+    if human:
+        return "human"
+    return ""
 
 
 def append_audit_event(directory: Path, event: dict[str, Any]) -> None:
@@ -6146,8 +6410,8 @@ def build_next_action(
                 "prompt": "sdd/prompts/spec.md",
                 "artifact": f"{relative_dir}/spec.md",
                 "done_when": (
-                    "sdd check --stage spec 通过，然后由人类运行 "
-                    "python -m sdd approve --human"
+                    "sdd check --stage spec 通过，然后运行 python -m sdd "
+                    "approve --request；展示口令并等待人类回复后执行 --confirm"
                 ),
             }
         )
@@ -6266,7 +6530,8 @@ def build_next_action(
                 "prompt": "sdd/prompts/delivery.md",
                 "artifact": f"{relative_dir}/PR_BODY.md",
                 "done_when": (
-                    "人工确认交付并运行 sdd merge --human；确认前不要创建 PR"
+                    "运行 sdd merge --request；展示口令并等待人类回复后执行 "
+                    "--confirm；确认前不要创建 PR"
                 ),
             }
         )
@@ -6787,6 +7052,9 @@ def build_inbox_item(
                 f"python -m sdd merge --spec {spec_id} --human "
                 '--evidence "交付已确认"'
             ),
+            "request_command": (
+                f"python -m sdd merge --spec {spec_id} --request --json"
+            ),
         }
     elif state_name == "DRAFT":
         item = {
@@ -6800,6 +7068,9 @@ def build_inbox_item(
             "command": (
                 f"python -m sdd approve --spec {spec_id} --human "
                 '--evidence "需求已确认"'
+            ),
+            "request_command": (
+                f"python -m sdd approve --spec {spec_id} --request --json"
             ),
         }
     else:
@@ -8814,16 +9085,74 @@ def command_approve(
 ) -> int:
     spec_id, directory, state = resolve_spec(root, config, args.spec)
     workflow = resolve_workflow(root, directory, state)
+    mode = approval_mode(args)
     if state.get("state") != "DRAFT":
+        if mode == "confirm" and str(getattr(args, "confirm", "") or "").strip():
+            record = load_approval_record(root, str(args.confirm))
+            if record.get("used_at"):
+                raise SddError(
+                    f"确认口令已使用（{record.get('used_at')}）；"
+                    "请重新运行 --request"
+                )
         raise SddError(f"只有 DRAFT 状态可以 approve，当前是 {state.get('state')}")
-    if not args.human:
-        raise SddError("approve 需要 --human；agent 不允许代替人类确认需求")
-    approver = resolve_approver(root, getattr(args, "approver", None))
+    if mode == "request":
+        ttl_seconds = parse_approval_ttl(getattr(args, "ttl", None))
+        record = issue_approval_code(
+            root,
+            directory,
+            spec_id,
+            "approve_spec",
+            ttl_seconds,
+        )
+        instruction = (
+            f"请在对话里回复：确认 {record['code']}"
+            f"（{approval_ttl_label(ttl_seconds)}内有效）"
+        )
+        payload = {
+            "ok": True,
+            "gate": "approve_spec",
+            "spec": spec_id,
+            "code": record["code"],
+            "digest": record["digest"],
+            "expires_at": record["expires_at"],
+            "ttl_seconds": ttl_seconds,
+            "artifact": record["artifact"],
+            "instruction": instruction,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        print(f"[sdd] {spec_id} Spec 确认一次性口令")
+        print(f"  工件：{record['artifact']}")
+        print(f"  摘要：{record['digest']}")
+        print(f"  有效期至：{record['expires_at']}")
+        print(instruction)
+        return 0
+    if mode == "confirm":
+        approver = resolve_approver(root, getattr(args, "approver", None))
+        chat_record = redeem_approval_code(
+            root,
+            spec_id,
+            "approve_spec",
+            str(args.confirm),
+            approver,
+        )
+        evidence = chat_confirmation_evidence(
+            str(args.confirm), getattr(args, "evidence", None)
+        )
+    elif mode == "human":
+        approver = resolve_approver(root, getattr(args, "approver", None))
+        chat_record = None
+        evidence = args.evidence or "requirement confirmed by human"
+    else:
+        raise SddError(
+            "approve 需要 --human 或 --confirm；先运行 "
+            "--request 获取一次性口令"
+        )
     if config.get("require_approver") and approver == "unknown":
         raise SddError(
             "require_approver=true；请用 --approver 提供审批人"
         )
-    evidence = args.evidence or "requirement confirmed by human"
     sync_feat_map(root, config, state, read_text(directory / "spec.md"))
     ctx = gate_context(root, config, directory, state)
     g0_rows = run_gate_checks("G0", ctx, workflow)
@@ -8898,31 +9227,62 @@ def command_approve(
     state["approved_at"] = approved_at
     state["approved_by"] = approver
     state["approval_evidence"] = evidence
-    state.setdefault("approvals", []).append(
-        {
-            "action": "approve_spec",
-            "approver": approver,
-            "at": approved_at,
-            "artifact": spec_path.relative_to(root).as_posix(),
-            "sha256": approved_digest,
-        }
-    )
+    approval_entry: dict[str, Any] = {
+        "action": "approve_spec",
+        "approver": approver,
+        "at": approved_at,
+        "artifact": spec_path.relative_to(root).as_posix(),
+        "sha256": approved_digest,
+    }
+    if chat_record:
+        approval_entry.update(
+            {
+                "gate": "approve_spec",
+                "channel": "chat",
+                "evidence": evidence,
+                "digest": chat_record["digest"],
+                "code_fingerprint": chat_record["code_fingerprint"],
+            }
+        )
+    state.setdefault("approvals", []).append(approval_entry)
     state["last_approver"] = approver
     if g1_mode == "manual":
         record_gate_approval(
             root, directory, state, "G1", approver, "spec check passed"
         )
-    transition(
-        state,
-        "SPEC_READY",
-        evidence,
-        gate="G0/G1",
-        actor="human",
-        role="approver",
-        approver=approver,
-        artifacts=gate_artifact_entries(root, directory, "G1"),
-    )
+    history_extra: dict[str, Any] = {
+        "gate": "G0/G1",
+        "actor": "human",
+        "role": "approver",
+        "approver": approver,
+        "artifacts": gate_artifact_entries(root, directory, "G1"),
+    }
+    if chat_record:
+        history_extra.update(
+            {
+                "channel": "chat",
+                "digest": chat_record["digest"],
+                "code_fingerprint": chat_record["code_fingerprint"],
+            }
+        )
+    transition(state, "SPEC_READY", evidence, **history_extra)
     save_state(directory, state)
+    if getattr(args, "json", False):
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "gate": "approve_spec",
+                    "spec": spec_id,
+                    "state": "SPEC_READY",
+                    "digest": approved_digest,
+                    "next": build_next_action(root, directory, state),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
     print(f"[sdd] {spec_id} approved -> SPEC_READY")
     return 0
 
@@ -10822,11 +11182,73 @@ def command_merge(
     args: argparse.Namespace, root: Path, config: dict[str, Any]
 ) -> int:
     spec_id, directory, state = resolve_spec(root, config, args.spec)
+    mode = approval_mode(args)
     if state.get("state") != "PR_READY":
+        if mode == "confirm" and str(getattr(args, "confirm", "") or "").strip():
+            record = load_approval_record(root, str(args.confirm))
+            if record.get("used_at"):
+                raise SddError(
+                    f"确认口令已使用（{record.get('used_at')}）；"
+                    "请重新运行 --request"
+                )
         raise SddError("只有 PR_READY 状态可以确认交付")
-    if not args.human:
-        raise SddError("确认交付需要 --human；agent 不允许自己确认")
-    approver = resolve_approver(root, getattr(args, "approver", None))
+    if mode == "request":
+        ttl_seconds = parse_approval_ttl(getattr(args, "ttl", None))
+        record = issue_approval_code(
+            root,
+            directory,
+            spec_id,
+            "confirm_delivery",
+            ttl_seconds,
+        )
+        instruction = (
+            f"请在对话里回复：确认 {record['code']}"
+            f"（{approval_ttl_label(ttl_seconds)}内有效）"
+        )
+        payload = {
+            "ok": True,
+            "gate": "confirm_delivery",
+            "spec": spec_id,
+            "code": record["code"],
+            "digest": record["digest"],
+            "spec_digest": record["spec_digest"],
+            "expires_at": record["expires_at"],
+            "ttl_seconds": ttl_seconds,
+            "artifact": record["artifact"],
+            "instruction": instruction,
+        }
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        print(f"[sdd] {spec_id} 交付确认一次性口令")
+        print(f"  工件：{record['artifact']}")
+        print(f"  摘要：{record['digest']}")
+        print(f"  有效期至：{record['expires_at']}")
+        print(instruction)
+        return 0
+    if mode == "confirm":
+        approver = resolve_approver(root, getattr(args, "approver", None))
+        chat_record = redeem_approval_code(
+            root,
+            spec_id,
+            "confirm_delivery",
+            str(args.confirm),
+            approver,
+        )
+        evidence = chat_confirmation_evidence(
+            str(args.confirm), getattr(args, "evidence", None)
+        )
+    elif mode == "human":
+        approver = resolve_approver(root, getattr(args, "approver", None))
+        chat_record = None
+        if not args.evidence:
+            raise SddError("merge 需要 --evidence；确认交付必须记录证据")
+        evidence = args.evidence
+    else:
+        raise SddError(
+            "确认交付需要 --human 或 --confirm；先运行 "
+            "--request 获取一次性口令"
+        )
     if config.get("require_approver") and approver == "unknown":
         raise SddError(
             "require_approver=true；请用 --approver 提供审批人"
@@ -10838,28 +11260,62 @@ def command_merge(
         raise SddError("CI 检查未通过，不能确认交付")
     pr_body = directory / "PR_BODY.md"
     confirmed_at = now()
-    state.setdefault("approvals", []).append(
-        {
-            "action": "confirm_delivery",
-            "approver": approver,
-            "at": confirmed_at,
-            "artifact": pr_body.relative_to(root).as_posix(),
-            "sha256": artifact_sha256(pr_body) if pr_body.is_file() else "",
-            "head_sha": git_head_sha(root),
-        }
-    )
+    approval_entry: dict[str, Any] = {
+        "action": "confirm_delivery",
+        "approver": approver,
+        "at": confirmed_at,
+        "artifact": pr_body.relative_to(root).as_posix(),
+        "sha256": artifact_sha256(pr_body) if pr_body.is_file() else "",
+        "head_sha": git_head_sha(root),
+    }
+    if chat_record:
+        approval_entry.update(
+            {
+                "gate": "confirm_delivery",
+                "channel": "chat",
+                "evidence": evidence,
+                "digest": chat_record["digest"],
+                "spec_digest": chat_record.get("spec_digest"),
+                "code_fingerprint": chat_record["code_fingerprint"],
+            }
+        )
+    state.setdefault("approvals", []).append(approval_entry)
     state["last_approver"] = approver
     state["delivery_confirmed_at"] = confirmed_at
     state["merged_at"] = confirmed_at
-    transition(
-        state,
-        "MERGED",
-        args.evidence,
-        actor="human",
-        role="approver",
-        approver=approver,
-    )
+    history_extra: dict[str, Any] = {
+        "actor": "human",
+        "role": "approver",
+        "approver": approver,
+    }
+    if chat_record:
+        history_extra.update(
+            {
+                "gate": "confirm_delivery",
+                "channel": "chat",
+                "digest": chat_record["digest"],
+                "spec_digest": chat_record.get("spec_digest"),
+                "code_fingerprint": chat_record["code_fingerprint"],
+            }
+        )
+    transition(state, "MERGED", evidence, **history_extra)
     save_state(directory, state)
+    if getattr(args, "json", False):
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "gate": "confirm_delivery",
+                    "spec": spec_id,
+                    "state": "MERGED",
+                    "digest": approval_entry.get("sha256", ""),
+                    "next": build_next_action(root, directory, state),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
     print(f"[sdd] {spec_id} -> MERGED (交付已确认；下一步创建 PR)")
     return 0
 
@@ -11693,9 +12149,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("approve", help="human approval: DRAFT -> SPEC_READY")
     add_spec_option(p)
-    p.add_argument("--evidence", default="requirement confirmed by human")
+    p.add_argument("--evidence", default=None)
     p.add_argument("--approver", help="approver identity, default: git config user")
     p.add_argument("--human", action="store_true")
+    p.add_argument(
+        "--request",
+        action="store_true",
+        help="issue a one-time confirmation code for chat approval",
+    )
+    p.add_argument(
+        "--confirm",
+        default=None,
+        help="redeem a one-time confirmation code issued by --request",
+    )
+    p.add_argument(
+        "--ttl",
+        default=None,
+        help="confirmation code lifetime, e.g. 30m, 2h, 90s (default 30m)",
+    )
+    p.add_argument("--json", action="store_true")
     p.set_defaults(func=command_approve)
 
     p = sub.add_parser(
@@ -11830,9 +12302,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="human delivery confirmation: PR_READY -> MERGED (before PR creation)",
     )
     add_spec_option(p)
-    p.add_argument("--evidence", required=True)
+    p.add_argument("--evidence", default=None)
     p.add_argument("--approver", help="approver identity, default: git config user")
     p.add_argument("--human", action="store_true")
+    p.add_argument(
+        "--request",
+        action="store_true",
+        help="issue a one-time confirmation code for chat delivery approval",
+    )
+    p.add_argument(
+        "--confirm",
+        default=None,
+        help="redeem a one-time confirmation code issued by --request",
+    )
+    p.add_argument(
+        "--ttl",
+        default=None,
+        help="confirmation code lifetime, e.g. 30m, 2h, 90s (default 30m)",
+    )
+    p.add_argument("--json", action="store_true")
     p.set_defaults(func=command_merge)
 
     p = sub.add_parser("recall", help="harvest and validate sdd/context knowledge")

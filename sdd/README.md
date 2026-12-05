@@ -21,13 +21,14 @@
 | 时机 | 人做什么 | 命令 |
 |---|---|---|
 | 仓库接入（平台团队，一次） | 执行 `sdd init`、补项目事实、配 CODEOWNERS | `sdd init`（可选 `--project` / `--test-command` / `--commit-msg-mode` / `--ci` / `--multi-repo` / `--no-skill`；源码目录用 `python -m sdd init --target ...`） |
-| 每个需求 | 审 `spec.md` 并确认 | `python -m sdd approve --spec <spec> --human --evidence "需求已确认"` |
+| 每个需求 | 审 `spec.md` 并在对话里回复口令 | Agent 运行 `python -m sdd approve --spec <spec> --request --json`，人回复 `确认 <code>`，Agent 再执行 `--confirm <code>` |
 | 审批后范围变化 | 审 change-set 并重新确认 Spec | `python -m sdd reapprove --spec <spec> --human --reason "..." --evidence "需求重新确认"` |
-| 每个需求 | 确认交付 | `python -m sdd merge --spec <spec> --human --evidence "交付已确认"` |
+| 每个需求 | 在对话里确认交付 | Agent 运行 `python -m sdd merge --spec <spec> --request --json`，人回复口令，Agent 再执行 `--confirm <code>` |
 | 每个需求 | 审 PR 并合并 | Agent 创建 PR；管理员按仓库规则审核合并 |
 | 预设升级 | 确认版本与影响后升级工作流 | `python -m sdd upgrade-workflow --spec <spec> --to <name>@<version> --reason "..." --human` |
 
-`approve`、`reapprove`、`merge`、`unblock` 都强制 `--human`；Agent 不得代替。
+`approve`、`reapprove`、`merge`、`unblock` 的人工判断不得由 Agent 自主完成；
+对话内确认必须等人类回复一次性口令，旧 `--human` 终端路径仍保留。
 旧入口 `python bootstrap.py ...` 仍可用，但会打印弃用提示并调用同一实现。
 
 `sdd init` 未传 `--test-command` 时会通过 explorer 的库调用探测测试命令：识别任意深度的 `package.json`（跳过 `node_modules` 等 exclude 目录），按 test → typecheck → lint → build 的优先级取命令；探测到就写入 `sdd/config.json` 并提示可用 `--test-command` 覆盖，探测不到才 warning。
@@ -93,13 +94,13 @@ Agent 不需要知道 `DRAFT`、`SPEC_READY` 等状态名，只读 `next.action`
 
 ```text
 DRAFT
-  -> SPEC_READY      人 approve --human
+  -> SPEC_READY      人回复口令，Agent approve --confirm
   -> DESIGN_READY    submit design.md
   -> TASKS_READY     submit tasks.md
   -> IMPLEMENTING    自动开始
   -> VERIFYING       所有 Task 完成
   -> PR_READY        submit verification.md
-  -> MERGED          人 merge --human
+  -> MERGED          人回复口令，Agent merge --confirm
 
 任意状态 -> BLOCKED -> 人 unblock --human -> 原状态
 ```
@@ -153,14 +154,20 @@ python -m sdd submit-task --spec SPEC-ORDER-001 --task T-001 --commit abc1234 --
 python -m sdd trace --ac AC-001-1 --json
 python -m sdd trace --commit abc1234 --json
 
-# 人类动作
-python -m sdd approve --spec SPEC-ORDER-001 --human --evidence "需求已确认"
+# 对话内确认（Agent 执行 request，收到人类口令后执行 confirm）
+python -m sdd approve --spec SPEC-ORDER-001 --request --json
+python -m sdd approve --spec SPEC-ORDER-001 --confirm 7K2M-9QX4 --evidence "需求已确认"
 python -m sdd reapprove --spec SPEC-ORDER-001 --human --reason "AC 调整" --evidence "需求重新确认"
 python -m sdd upgrade-workflow --spec SPEC-ORDER-001 --to l2-standard@2 --reason "统一到新门禁" --human
-python -m sdd merge --spec SPEC-ORDER-001 --human --evidence "交付已确认"
+python -m sdd merge --spec SPEC-ORDER-001 --request --json
+python -m sdd merge --spec SPEC-ORDER-001 --confirm 9QX4-7K2M --evidence "交付已确认"
 python -m sdd unblock --spec SPEC-ORDER-001 --human --evidence "产品已确认"
 python -m sdd rewind --spec SPEC-ORDER-001 --to SPEC_READY --reason "设计遗漏" --human
 python -m sdd waive --spec SPEC-ORDER-001 --check G5-09 --scope verification --reason "纯文档变更" --expires-at 2026-12-31 --evidence "docs-only" --human
+
+# 旧 --human 终端路径仍可用
+python -m sdd approve --spec SPEC-ORDER-001 --human --evidence "需求已确认"
+python -m sdd merge --spec SPEC-ORDER-001 --human --evidence "交付已确认"
 
 # 报告与 PR
 python -m sdd report --spec SPEC-ORDER-001 --json

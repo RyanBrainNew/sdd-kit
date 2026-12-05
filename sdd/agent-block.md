@@ -58,7 +58,7 @@ python -m sdd resume --spec <spec> --json
    - 状态迁移：`python -m sdd complete --evidence "..." --json`
 5. `ok=false`：按 `errors` 修复后重新提交。
 6. `decision_required=true`：停止，只把 `question` 和 `options` 交给人类。
-7. `human_checkpoint.required=true`：停止，并告诉人类执行 `human_checkpoint.command`。
+7. `human_checkpoint.required=true`：停止自动推进，按第 3.1 节发起对话内确认。
 8. 否则继续读取新的 `next.action`，直到 `done` 或人工检查点。
 
 每个阶段只执行一个动作、用一个提交命令；不要绕过 CLI 批量推进。
@@ -67,10 +67,22 @@ python -m sdd resume --spec <spec> --json
 
 正常流程只有两个人工检查点：
 
-1. Spec 确认：人执行
-   `python -m sdd approve --spec <spec> --human --evidence "需求已确认"`。
-2. PR 合并：人执行
-   `python -m sdd merge --spec <spec> --human --evidence "PR merged"`。
+1. Spec 确认：Agent 发起一次性口令，人只在对话里回复口令。
+2. 交付确认：Agent 发起一次性口令，人只在对话里回复口令。
+
+### 3.1 在对话内完成确认
+
+- 先展示范围摘要：Spec 确认展示标题、In-Scope 和关键 AC；交付确认展示
+  diff 概要、验证结论和 `PR_BODY.md` 要点。
+- 运行 `python -m sdd approve --spec <spec> --request --json`
+  （交付用 `python -m sdd merge --spec <spec> --request --json`）。
+- 把返回的 `instruction` 原样发给用户，例如
+  “请在对话里回复：确认 7K2M-9QX4（30 分钟内有效）”，并写明摘要和有效期。
+- 等待用户回复口令后，运行
+  `python -m sdd approve --spec <spec> --confirm <code> --evidence "<用户原话>"`
+  （交付用 `sdd merge ... --confirm <code>`）。
+- 不要自行生成、猜测或复用口令；用户没有回复时不要执行 `--confirm`。
+- 不要让用户切到终端。旧 `--human` 终端路径仍保留，但默认使用对话内确认。
 
 例外动作：
 

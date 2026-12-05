@@ -1,0 +1,337 @@
+{
+  "spec_id": "SPEC-REQ-012",
+  "title": "在 agent 对话内完成 approve/merge 人工 Gate（一次性口令）",
+  "work_item": "SDD-GH-076",
+  "feat_id": "FEAT-014",
+  "schema": 2,
+  "issue": "https://github.com/RyanBrainNew/sdd-kit/issues/76",
+  "product_type": "传统产品",
+  "risk": "low",
+  "risk_labels": [],
+  "workflow": {
+    "name": "l2-standard",
+    "version": 1,
+    "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
+    "snapshot": "workflow.json"
+  },
+  "state": "MERGED",
+  "created_at": "2026-12-05T22:15:13+08:00",
+  "updated_at": "2026-12-06T01:41:59+08:00",
+  "pr_url": "https://github.com/RyanBrainNew/sdd-kit/pull/79",
+  "history": [
+    {
+      "state": "DRAFT",
+      "at": "2026-12-05T22:15:13+08:00",
+      "evidence": "created",
+      "role": "planner"
+    },
+    {
+      "state": "SPEC_READY",
+      "at": "2026-12-05T23:21:29+08:00",
+      "evidence": "需求范围已确认，与 issue #76 一致（owner 在 Orca 对话确认代跑）",
+      "actor": "human",
+      "session": "cfed421c9fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G0/G1",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-012/spec.md",
+          "sha256": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956",
+          "bytes": 16180
+        }
+      ]
+    },
+    {
+      "state": "DESIGN_READY",
+      "at": "2026-12-05T23:28:56+08:00",
+      "evidence": "design.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G2",
+      "role": "designer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-012/design.md",
+          "sha256": "c322a3027d31e8a33c0713615e95c66cfc2d1b05917192f655805983cae5224a",
+          "bytes": 13098
+        }
+      ]
+    },
+    {
+      "state": "TASKS_READY",
+      "at": "2026-12-05T23:40:19+08:00",
+      "evidence": "tasks.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G3",
+      "role": "planner",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-012/tasks.md#plan",
+          "sha256": "40e40a3b8b6fd15ede9f2ece252c311e50beddf46418839272e5429f7de29925",
+          "bytes": 11257
+        }
+      ]
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T23:40:23+08:00",
+      "evidence": "implementation started automatically by CLI",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T23:43:16+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "25bf8e1a2393",
+      "session_source": "repo-fallback",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-001",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T23:55:23+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-001",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T23:55:23+08:00",
+      "evidence": "python -m unittest (13 T-001 tests): 13 passed",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-001",
+      "commit": "365154d",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T23:58:35+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-002",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T23:58:35+08:00",
+      "evidence": "python -m unittest (4 merge chat tests): 4 passed",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-002",
+      "commit": "8066aa6",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-06T00:00:04+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "25bf8e1a2393",
+      "session_source": "repo-fallback",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-003",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-06T00:10:46+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-003",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-06T00:10:46+08:00",
+      "evidence": "python -m unittest (3 agent entry/read-only tests): 3 passed",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-003",
+      "commit": "d6b4dab",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-06T00:11:15+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "25bf8e1a2393",
+      "session_source": "repo-fallback",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-004",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-06T00:31:54+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-004",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-06T00:31:55+08:00",
+      "evidence": "release metadata tests 6 passed; manifest version 0.15.0; verify-core and verify-agent passed",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-004",
+      "commit": "6d8186f",
+      "role": "implementer"
+    },
+    {
+      "state": "VERIFYING",
+      "at": "2026-12-06T00:31:55+08:00",
+      "evidence": "all tasks completed",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G4",
+      "role": "implementer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-012/tasks.md#plan",
+          "sha256": "40e40a3b8b6fd15ede9f2ece252c311e50beddf46418839272e5429f7de29925",
+          "bytes": 11165
+        }
+      ]
+    },
+    {
+      "state": "PR_READY",
+      "at": "2026-12-06T00:50:02+08:00",
+      "evidence": "verification.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G5",
+      "role": "verifier",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-012/verification.md",
+          "sha256": "b3c7009ff4ec61e3936d8ead2497e1e40929f41538aa67bcdbbeaf1ec5fe0b44",
+          "bytes": 26120
+        }
+      ]
+    },
+    {
+      "state": "MERGED",
+      "at": "2026-12-06T01:19:47+08:00",
+      "evidence": "交付已确认",
+      "actor": "human",
+      "session": "cfed421c9fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>"
+    },
+    {
+      "state": "MERGED",
+      "at": "2026-12-06T01:41:59+08:00",
+      "evidence": "PR recorded",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "pr_url": "https://github.com/RyanBrainNew/sdd-kit/pull/79",
+      "role": "orchestrator"
+    }
+  ],
+  "artifact_hashes": {
+    "G0": {
+      "docs/specs/SPEC-REQ-012/spec.md": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956"
+    },
+    "G1": {
+      "docs/specs/SPEC-REQ-012/spec.md": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956"
+    },
+    "G2": {
+      "docs/specs/SPEC-REQ-012/design.md": "c322a3027d31e8a33c0713615e95c66cfc2d1b05917192f655805983cae5224a"
+    },
+    "G3": {
+      "docs/specs/SPEC-REQ-012/tasks.md#plan": "40e40a3b8b6fd15ede9f2ece252c311e50beddf46418839272e5429f7de29925"
+    },
+    "G4": {
+      "docs/specs/SPEC-REQ-012/tasks.md#plan": "40e40a3b8b6fd15ede9f2ece252c311e50beddf46418839272e5429f7de29925"
+    },
+    "G5": {
+      "docs/specs/SPEC-REQ-012/verification.md": "b3c7009ff4ec61e3936d8ead2497e1e40929f41538aa67bcdbbeaf1ec5fe0b44"
+    }
+  },
+  "approved_spec_digest": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956",
+  "approved_at": "2026-12-05T23:21:29+08:00",
+  "approved_by": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "approval_evidence": "需求范围已确认，与 issue #76 一致（owner 在 Orca 对话确认代跑）",
+  "approvals": [
+    {
+      "action": "approve_spec",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-05T23:21:29+08:00",
+      "artifact": "docs/specs/SPEC-REQ-012/spec.md",
+      "sha256": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956"
+    },
+    {
+      "action": "confirm_delivery",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-06T01:19:47+08:00",
+      "artifact": "docs/specs/SPEC-REQ-012/PR_BODY.md",
+      "sha256": "9d1d32a43c168b87780d1195c5b939c9d612f46b6016cd32986c2bb0b34ea784",
+      "head_sha": "f59a58da234f4b2a7327d0b4c473fc7b5b7a9cdb"
+    }
+  ],
+  "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "previous_state": "PR_READY",
+  "delivery_confirmed_at": "2026-12-06T01:19:47+08:00",
+  "merged_at": "2026-12-06T01:19:47+08:00"
+}

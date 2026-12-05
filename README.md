@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.14.8-5ee7a8)
+![version](https://img.shields.io/badge/version-0.15.0-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -23,7 +23,7 @@ SDD 的核心不是写出一份规范，而是让规范在每次提交时都能�
 
 - **一个状态机。** 阶段、工件校验、Gate 和审计事件只在 `sdd/scripts/sdd.py` 定义；MCP、Hook、CI 都只是薄适配，没有 MCP 也能跑完整流程。
 - **一条命令。** 每个仓库执行一次 `sdd init`，开发者 clone 即用；任何能执行 shell 的 Agent 都走 `python -m sdd`，不绑定 IDE。
-- **两个人工检查点。** SDD 流程内只有 Spec 确认和交付确认，其余由 `next.action` 推进；PR 审核与合并仍按仓库原有规则完成。
+- **两个人工检查点。** SDD 流程内只有 Spec 确认和交付确认；Agent 发一次性口令，人只在对话里回复，其余由 `next.action` 推进。
 - **证据随 Git。** Spec、Gate 报告、测试证据、审批记录和事件哈希链都随代码提交，可复查、可追溯。
 
 ## 人只做三件事
@@ -34,9 +34,9 @@ SDD 的核心不是写出一份规范，而是让规范在每次提交时都能�
 |---|---|---|
 | 安装（一次） | 安装 `sdd` 命令 | `irm https://raw.githubusercontent.com/RyanBrainNew/sdd-kit/main/install.ps1 \| iex` |
 | 接入（每仓库一次） | 初始化仓库 | `sdd init` |
-| 每个需求（两次） | 确认 Spec、确认交付 | `sdd approve --spec <spec> --human` · `sdd merge --spec <spec> --human` |
+| 每个需求（两次） | 在对话里回复一次性口令 | Agent 运行 `sdd approve --request` / `sdd merge --request`，你回复“确认 <口令>” |
 
-`sdd approve` / `sdd merge` 不能由 Agent 代跑：CLI 强制 `--human`，MCP 不暴露这两个动作；它们要在证据链里留下“谁在什么产物上做了判断”的记录。Agent 到 `human_checkpoint.required=true` 会停下，并把确切命令交给你。
+对话内确认是主路径：Agent 先展示范围摘要、口令和有效期，你回复口令后它才执行 `--confirm`；口令默认 30 分钟、单次有效，并绑定当前 `spec.md` / `PR_BODY.md` 摘要。旧 `sdd approve --human` / `sdd merge --human` 仍可用；MCP 不暴露人工动作，审计记录会区分 `channel=chat`。
 
 ## 60 秒演示
 
@@ -53,13 +53,15 @@ sdd init
 
 Agent 会运行 `python -m sdd resume --json`，和你确认需求、写 Spec，然后停在 Spec 确认。
 
-### ③ 终端（两次，Agent 会给出确切命令）
+### ③ 对话里回复口令（两次）
+Agent 会展示范围摘要和类似“请在对话里回复：确认 7K2M-9QX4（30 分钟内有效）”的提示。你回复口令后，Agent 执行 `sdd approve --confirm` 或 `sdd merge --confirm`；确认交付后才用 `PR_BODY.md` 创建 PR，审核与合并仍由管理员完成。
+
+旧终端路径仍兼容：
 ```powershell
 sdd approve --spec SPEC-REQ-001 --human --evidence "需求已确认"
 # Agent 继续设计、拆任务、实现、验证
 sdd merge --spec SPEC-REQ-001 --human --evidence "交付已确认"
 ```
-之后 Agent 用生成的 `PR_BODY.md` 创建 PR；PR 审核与合并仍由管理员按仓库规则完成。
 
 ## 触发方式：显式 / 自动 / 兜底
 
@@ -127,10 +129,10 @@ flowchart LR
 
 Agent 每次读取 `next.action`、`next.submit_with` 和 `next.human_checkpoint`；CLI 重新校验每次提交，不通过就按 `errors` 修复。到 `human_checkpoint.required=true` 必须停。
 
-| 检查点 | 人执行 | 之后发生什么 |
+| 检查点 | 人做什么 | 之后发生什么 |
 |---|---|---|
-| Spec 确认 | `python -m sdd approve --spec <spec> --human` | Agent 继续设计和拆任务 |
-| 交付确认 | `python -m sdd merge --spec <spec> --human` | 状态机进入 `MERGED`；Agent 创建 PR，由管理员合并 |
+| Spec 确认 | 看摘要，回复 Agent 给出的一次性口令 | Agent 执行 `approve --confirm`，继续设计和拆任务 |
+| 交付确认 | 看交付摘要，回复一次性口令 | Agent 执行 `merge --confirm`；状态进入 `MERGED`，再创建 PR |
 
 > `merge` 是交付确认，不执行 Git 合并。
 
@@ -179,8 +181,9 @@ Agent 每次读取 `next.action`、`next.submit_with` 和 `next.human_checkpoint
 ### 人（Agent 会给出确切命令）
 | 目的 | 命令 |
 |---|---|
-| 确认 Spec | `sdd approve --spec <spec> --human --evidence "需求已确认"` |
-| 确认交付 | `sdd merge --spec <spec> --human --evidence "交付已确认"` |
+| 确认 Spec | Agent `sdd approve --spec <spec> --request`；人回复口令，Agent `--confirm <code>` |
+| 确认交付 | Agent `sdd merge --spec <spec> --request`；人回复口令，Agent `--confirm <code>` |
+| 旧终端路径 | `sdd approve --spec <spec> --human --evidence "需求已确认"` · `sdd merge --spec <spec> --human --evidence "交付已确认"` |
 | 范围变化 / 回退 / 解阻 / 豁免 | `sdd reapprove` · `sdd rewind` · `sdd unblock` · `sdd waive`（全部 `--human`） |
 | 预设升级 | `sdd upgrade-workflow --to <name>@<version> --human` |
 
@@ -207,8 +210,8 @@ Agent 每次读取 `next.action`、`next.submit_with` 和 `next.human_checkpoint
 
 升级会覆盖 `.githooks/` 和核心文件，先提交或 stash 当前改动；回滚用 `git restore sdd .githooks AGENTS.md .gitignore docs/prd-index.md`，或 revert 升级提交后重跑 `sdd manifest --write`。推广步骤见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.14.8
-0.14.8 修复 CI 浅克隆导致 Spec PR 在 `PR_READY` 必红：test job 检出完整历史以计算 merge-base，缺基线错误补充 `fetch-depth: 0` 提示，`--check-git` 的校验强度不变。0.14.7 新增 `sdd upgrade`：一次性升级 0.11.x/0.12.x 初始化的仓库，比较版本后覆盖核心与 hooks、补齐 config、重排 AGENTS 托管块并刷新 agent 入口，支持 `--dry-run`、同版本幂等和高版本拒绝。0.14.6 新增 `sdd init --agents`：无 agent 目录的仓库也能显式安装 skill 与 `/sdd` 入口；未传时按 `CODEX_THREAD_ID`、Claude Code、Cursor 环境变量探测，仍无命中则明确提示“未检测到 agent 目录，未安装 /sdd”并给出补装命令。0.14.5 修复安装版入口被仓库旧 `sdd/` 遮蔽：Windows、PowerShell 与 POSIX shim 统一通过 `sdd/launcher.py` 隔离 CWD、优先运行安装版，并在仓库 `sdd/VERSION` 不一致时向 stderr 输出一行升级提示；`sdd doctor` 同时报告实际运行版本与来源。0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。
+## 当前版本 0.15.0
+0.15.0 新增 `approve` / `merge` 一次性口令：Agent 在人工 Gate 展示范围摘要、口令和有效期，人在对话里回复口令即可完成确认；口令绑定当前 `spec.md` / `PR_BODY.md` 摘要，默认 30 分钟、单次有效，过期、重复、错 Spec/Gate 或摘要变化都会拒绝，旧 `--human` 路径保留。0.14.8 修复 CI 浅克隆导致 Spec PR 在 `PR_READY` 必红：test job 检出完整历史以计算 merge-base，缺基线错误补充 `fetch-depth: 0` 提示，`--check-git` 的校验强度不变。0.14.7 新增 `sdd upgrade`：一次性升级 0.11.x/0.12.x 初始化的仓库，比较版本后覆盖核心与 hooks、补齐 config、重排 AGENTS 托管块并刷新 agent 入口，支持 `--dry-run`、同版本幂等和高版本拒绝。0.14.6 新增 `sdd init --agents`：无 agent 目录的仓库也能显式安装 skill 与 `/sdd` 入口；未传时按 `CODEX_THREAD_ID`、Claude Code、Cursor 环境变量探测，仍无命中则明确提示“未检测到 agent 目录，未安装 /sdd”并给出补装命令。0.14.5 修复安装版入口被仓库旧 `sdd/` 遮蔽：Windows、PowerShell 与 POSIX shim 统一通过 `sdd/launcher.py` 隔离 CWD、优先运行安装版，并在仓库 `sdd/VERSION` 不一致时向 stderr 输出一行升级提示；`sdd doctor` 同时报告实际运行版本与来源。0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。
 
 | 状态 | 内容 |
 |---|---|
@@ -310,6 +313,6 @@ Copyright 2026 RyanBrainNew
 ---
 <div align="center">
 
-**SDD Kit 0.14.8** · 把 SDD 装进仓库
+**SDD Kit 0.15.0** · 把 SDD 装进仓库
 
 </div>
