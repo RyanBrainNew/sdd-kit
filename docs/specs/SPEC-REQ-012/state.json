@@ -16,8 +16,8 @@
   },
   "state": "MERGED",
   "created_at": "2026-12-05T22:15:13+08:00",
-  "updated_at": "2026-12-06T01:19:47+08:00",
-  "pr_url": null,
+  "updated_at": "2026-12-06T01:41:59+08:00",
+  "pr_url": "https://github.com/RyanBrainNew/sdd-kit/pull/79",
   "history": [
     {
       "state": "DRAFT",
@@ -276,6 +276,17 @@
       "source": "cli",
       "role": "approver",
       "approver": "linjinlong <fflinjinlong@chinatelecom.cn>"
+    },
+    {
+      "state": "MERGED",
+      "at": "2026-12-06T01:41:59+08:00",
+      "evidence": "PR recorded",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "pr_url": "https://github.com/RyanBrainNew/sdd-kit/pull/79",
+      "role": "orchestrator"
     }
   ],
   "artifact_hashes": {
