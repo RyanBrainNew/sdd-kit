@@ -14,7 +14,10 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
+      # --check-git needs merge-base history against origin/main; do not reduce this to a shallow checkout.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
