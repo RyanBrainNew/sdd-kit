@@ -14,9 +14,9 @@
     "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
     "snapshot": "workflow.json"
   },
-  "state": "PR_READY",
+  "state": "MERGED",
   "created_at": "2026-12-04T17:51:38+08:00",
-  "updated_at": "2026-12-05T01:41:07+08:00",
+  "updated_at": "2026-12-05T08:26:25+08:00",
   "pr_url": null,
   "history": [
     {
@@ -254,6 +254,17 @@
           "bytes": 26753
         }
       ]
+    },
+    {
+      "state": "MERGED",
+      "at": "2026-12-05T08:26:25+08:00",
+      "evidence": "交付已确认",
+      "actor": "human",
+      "session": "ec5a4d793e33",
+      "session_source": "repo-fallback",
+      "source": "cli",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>"
     }
   ],
   "artifact_hashes": {
@@ -287,8 +298,18 @@
       "at": "2026-12-05T00:29:26+08:00",
       "artifact": "docs/specs/SPEC-REQ-009/spec.md",
       "sha256": "43b3c22b0bb156a6b6a33eab0027570e06f68f39f4068df69574f99d64d72de6"
+    },
+    {
+      "action": "confirm_delivery",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-05T08:26:25+08:00",
+      "artifact": "docs/specs/SPEC-REQ-009/PR_BODY.md",
+      "sha256": "e45181a36bcf874c2b80a462fb887a1aff6354f96a61a566958bbaca6ee475a1",
+      "head_sha": "e33f56253b1825cf15ab59a265e860899d2cf9d5"
     }
   ],
   "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
-  "previous_state": "VERIFYING"
+  "previous_state": "PR_READY",
+  "delivery_confirmed_at": "2026-12-05T08:26:25+08:00",
+  "merged_at": "2026-12-05T08:26:25+08:00"
 }
