@@ -83,15 +83,25 @@ python -m sdd resume --json
 “SDD Agent 执行协议”；Agent 读到它后会先执行 `python -m sdd resume --json`，
 再按返回的 `next.action` 自动推进，不需要人告诉它当前阶段。
 
-升级也由平台团队做：
+### 2.1.1 升级已接入的项目
 
-```text
-sdd-kit 打 tag
-  -> 同步 bot 向各业务仓库开 PR
-  -> 只更新 sdd/ 核心（保留 config/context/specs）
-  -> CI 跑 verify-core / verify-agent / check
-  -> CODEOWNERS 审核合并
+旧版初始化的仓库不再需要手删 `sdd/` 重装。先看计划，再执行升级：
+
+```powershell
+sdd upgrade --dry-run --json
+sdd upgrade
 ```
+
+升级只接受低于当前 CLI 的仓库版本：同版本直接提示已是最新并退出 0，仓库版本更高会拒绝。
+成功升级会覆盖 `sdd/` 核心与 `.githooks/`（含 `pre-push`），保留 `docs/specs/`、
+`sdd/reports/`、`.sdd/runtime/` 和 `sdd/context/`；`sdd/config.json` 只补缺失字段，
+`project`、`test_commands` 等用户值不变；AGENTS 托管块移到首行，已检测目录或宿主环境
+命中的 agent 入口会刷新，用户改过的入口托管块保持原样。
+
+升级会覆盖 hooks 和核心文件，执行前先提交或 stash 当前业务改动。回滚建议：
+`git restore sdd .githooks AGENTS.md .gitignore docs/prd-index.md`；若已提交，revert
+升级提交后运行 `sdd manifest --write`，再跑 `verify-core`、`verify-agent` 和
+`check --all --stage ci --check-git`。推广步骤见 [ADOPTION.md](../ADOPTION.md)。
 
 业务仓库的 `sdd/config.json`、`sdd/context/`、`docs/specs/` 归业务团队维护；`sdd/` 其余核心归平台团队维护。
 
@@ -1464,7 +1474,7 @@ Windows 下 Hook 由 Git Bash 执行。不要用 `--no-verify` 绕过。
 
 1. 运行 `sdd --version`。如果还是旧版本，说明 PATH 指向升级前的 shim；重新执行一次安装脚本。
 2. 运行 `sdd doctor`，`entry` 检查项会给出实际运行的版本和核心路径。
-3. 如果版本已更新，但 stderr 出现“repository sdd/VERSION is …”，说明项目核心需要升级：运行 `sdd init --force`（见 #69）。两边版本相同不会提示。
+3. 如果版本已更新，但 stderr 出现“repository sdd/VERSION is …”，说明项目核心需要升级：运行 `sdd upgrade`（见 #69）。两边版本相同不会提示。
 4. 需要临时运行仓库内核心时显式执行 `sdd --local ...` 或 `python -m sdd ...`；`sdd --kit ...` 可显式声明使用安装版。
 
 ---

@@ -384,7 +384,6 @@ class UpgradeCliTest(unittest.TestCase):
 
 
 class UpgradeDocumentationTest(unittest.TestCase):
-    @unittest.skip("implemented in T-004")
     def test_upgrade_documented(self):
         readme = (KIT_ROOT / "README.md").read_text(encoding="utf-8")
         guide = (KIT_ROOT / "docs" / "GUIDE.md").read_text(encoding="utf-8")

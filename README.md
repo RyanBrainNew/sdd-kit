@@ -87,7 +87,7 @@ sdd init
 
 ### 接入后怎么确认真的生效
 
-在仓库根目录运行 `sdd doctor`。它只读检查 `sdd/` 是否已入 Git、`HEAD` 中的 `AGENTS.md` 是否含托管块、hooks 是否可用、`test_commands` 是否非空、版本是否一致以及入口是否可执行；每个失败项都给出修复命令。任何 error 都会返回非零退出码，warning 不影响退出码。装了新版却仍跑旧版时：安装入口直接执行安装版的 `sdd/launcher.py`，不会再让当前仓库里的旧 `sdd/` 静默遮蔽已安装 CLI；若 `sdd --version` 仍是旧版本，说明 PATH 里还是升级前的 shim，重新执行安装命令即可；若版本已是新版但 stderr 提示“repository sdd/VERSION is …”，运行 `sdd init --force` 升级项目核心（见 #69），两边版本相同不会提示；需要临时运行仓库内核心时显式执行 `sdd --local ...` 或 `python -m sdd ...`，`sdd --kit ...` 可显式声明使用安装版。
+在仓库根目录运行 `sdd doctor`。它只读检查 `sdd/` 是否已入 Git、`HEAD` 中的 `AGENTS.md` 是否含托管块、hooks 是否可用、`test_commands` 是否非空、版本是否一致以及入口是否可执行；每个失败项都给出修复命令。任何 error 都会返回非零退出码，warning 不影响退出码。装了新版却仍跑旧版时：安装入口直接执行安装版的 `sdd/launcher.py`，不会再让当前仓库里的旧 `sdd/` 静默遮蔽已安装 CLI；若 `sdd --version` 仍是旧版本，说明 PATH 里还是升级前的 shim，重新执行安装命令即可；若版本已是新版但 stderr 提示“repository sdd/VERSION is …”，运行 `sdd upgrade` 升级项目核心（见 #69），两边版本相同不会提示；需要临时运行仓库内核心时显式执行 `sdd --local ...` 或 `python -m sdd ...`，`sdd --kit ...` 可显式声明使用安装版。
 
 可选参数只在需要时加：
 
@@ -99,7 +99,7 @@ sdd init
 | `--commit-msg-mode` | 既有仓库使用 `feat(nav): ...` 约定 | `sdd init --commit-msg-mode loose` |
 | `--agents` | 仓库没有 agent 目录，或要指定入口 | `sdd init --agents codex,claude` |
 | `--target` | 从 sdd-kit 源码目录初始化另一个仓库；macOS / Linux 未安装 console script 时 | `python -m sdd init --target <repo>` |
-| `--force` | 升级或修复已接入仓库的核心 | `sdd init --force` |
+| 升级已接入仓库 | 先 dry-run 看计划；同版本幂等，高版本拒绝 | `sdd upgrade --dry-run` |
 | `--dry-run` | 先看计划，不写文件 | `sdd init --dry-run` |
 | `--json` | Agent 或脚本解析稳定字段 | `sdd init --json` |
 | `--no-hooks` / `--no-agent` / `--no-skill` | 暂不安装 hooks / 不改 `AGENTS.md` / 不生成 skill 与入口 | `sdd init --no-hooks` |
@@ -201,15 +201,11 @@ Agent 每次读取 `next.action`、`next.submit_with` 和 `next.human_checkpoint
 | 全量硬校验 | `sdd check --all --stage ci --check-git` |
 | 接入完整性 / 核心 / 托管块 | `sdd doctor` · `sdd verify-core` · `sdd verify-agent` |
 
-## 升级 sdd-kit 核心
+## 升级已接入的项目
 
-平台团队升级时只替换 `sdd/` 核心，保留 `sdd/config.json`、`sdd/context/` 和 `docs/specs/`：
+旧版初始化的仓库直接执行 `sdd upgrade`：比较仓库与 CLI 版本后覆盖 `sdd/` 核心和三条 hooks，补齐 config 缺失字段，重排 AGENTS 托管块并刷新 agent 入口；`docs/specs/`、`sdd/reports/`、`.sdd/runtime/` 和用户配置保留。先 `sdd upgrade --dry-run` 看文件清单，再执行 `sdd upgrade`；同版本重复执行无改动，仓库版本更高会拒绝。
 
-```powershell
-python -m sdd init --target <repo> --source <new-sdd-kit> --force
-```
-
-升级后运行 `python -m sdd manifest --write`、`verify-core`、`verify-agent` 和 `check --all --stage ci --check-git`。推广与回滚见 [ADOPTION.md](ADOPTION.md)。
+升级会覆盖 `.githooks/` 和核心文件，先提交或 stash 当前改动；回滚用 `git restore sdd .githooks AGENTS.md .gitignore docs/prd-index.md`，或 revert 升级提交后重跑 `sdd manifest --write`。推广步骤见 [ADOPTION.md](ADOPTION.md)。
 
 ## 当前版本 0.14.6
 0.14.6 新增 `sdd init --agents`：无 agent 目录的仓库也能显式安装 skill 与 `/sdd` 入口；未传时按 `CODEX_THREAD_ID`、Claude Code、Cursor 环境变量探测，仍无命中则明确提示“未检测到 agent 目录，未安装 /sdd”并给出补装命令。0.14.5 修复安装版入口被仓库旧 `sdd/` 遮蔽：Windows、PowerShell 与 POSIX shim 统一通过 `sdd/launcher.py` 隔离 CWD、优先运行安装版，并在仓库 `sdd/VERSION` 不一致时向 stderr 输出一行升级提示；`sdd doctor` 同时报告实际运行版本与来源。0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。0.14.0 让 Task Card 按 explorer 探测到的技术栈注入 `python` / `node` / `java` / `dotnet` / `cpp` 片段，多栈最多取 2 份且超长截断；`router.stack_prompts=false` 可关闭。0.13.1 让 explorer 探测任意嵌套 `package.json`（按 test → typecheck → lint → build 兜底），并为 `commit-msg` 增加 `strict` / `loose` 模式。0.13.0 让 `sdd init` 为检测到的 agent 生成 skill 与 `/sdd` 入口，并让 `start-work --workflow` 支持 `l2-standard|l2-hotfix|l2-strict|l2-refactor`。0.12.0 新增只读 `sdd doctor`，检查核心与托管块是否入版本、hooks、测试命令、项目名、版本一致性和入口可用性；同时把 `AGENTS.md` 托管块放到文件最前面。

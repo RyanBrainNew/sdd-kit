@@ -26,6 +26,14 @@
 
 - Evidence recorded: Task T-002
 
+- Evidence recorded: Task T-003
+
+### Task T-003
+
+- At: 2026-12-05T16:56:31+08:00
+
+python -m unittest tests.test_upgrade.UpgradeCliTest -v: 17 tests OK; agent directory/env detection and preserved user entry verified; verify-core and verify-agent pass
+
 ### Task T-002
 
 - At: 2026-12-05T16:54:23+08:00
