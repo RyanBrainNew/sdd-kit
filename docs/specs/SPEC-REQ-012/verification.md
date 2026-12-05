@@ -26,6 +26,14 @@
 
 - Evidence recorded: Task T-002
 
+- Evidence recorded: Task T-003
+
+### Task T-003
+
+- At: 2026-12-06T00:10:46+08:00
+
+python -m unittest (3 agent entry/read-only tests): 3 passed
+
 ### Task T-002
 
 - At: 2026-12-05T23:58:35+08:00

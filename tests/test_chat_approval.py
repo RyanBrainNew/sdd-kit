@@ -2,6 +2,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -27,6 +28,22 @@ class ChatApprovalTests(SddFlowBase):
             ".gitignore",
             ".sdd/\n.sdd/runtime/approvals/\n",
         )
+
+    def run_module(self, *args):
+        result = subprocess.run(
+            [sys.executable, "-m", "sdd", *args],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        return result
 
     def prepare_spec(self, spec_id=SPEC_ID):
         self.new_spec(spec_id=spec_id)
@@ -181,6 +198,31 @@ class ChatApprovalTests(SddFlowBase):
         self.assertTrue(
             (self.root / "sdd/reports/SPEC-ORDER-001/gate1-report.md").is_file()
         )
+
+    def test_cli_exposes_request_and_confirm(self):
+        self.prepare_spec()
+        requested = json.loads(
+            self.run_module(
+                "approve",
+                "--spec",
+                SPEC_ID,
+                "--request",
+                "--json",
+            ).stdout
+        )
+        self.assertRegex(requested["code"], r"^[A-Z2-9]{4}-[A-Z2-9]{4}$")
+        confirmed = json.loads(
+            self.run_module(
+                "approve",
+                "--spec",
+                SPEC_ID,
+                "--confirm",
+                requested["code"],
+                "--json",
+            ).stdout
+        )
+        self.assertTrue(confirmed["ok"])
+        self.assertEqual(self.state()["state"], "SPEC_READY")
 
     @ac("AC-002-2")
     def test_approve_confirm_records_chat_audit(self):

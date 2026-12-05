@@ -215,6 +215,22 @@ def _print_human(payload: dict[str, Any]) -> None:
             else:
                 print(f"[sdd] {error}", file=sys.stderr)
         return
+    if payload.get("gate") in {"approve_spec", "confirm_delivery"}:
+        spec = payload.get("spec") or "-"
+        if payload.get("code"):
+            print(f"[sdd] {spec} {payload['gate']} 一次性口令")
+            if payload.get("artifact"):
+                print(f"  工件：{payload['artifact']}")
+            if payload.get("digest"):
+                print(f"  摘要：{payload['digest']}")
+            if payload.get("expires_at"):
+                print(f"  有效期至：{payload['expires_at']}")
+            if payload.get("instruction"):
+                print(payload["instruction"])
+            return
+        if payload.get("state") in {"SPEC_READY", "MERGED"}:
+            print(f"[sdd] {spec} {payload['gate']} confirmed -> {payload['state']}")
+            return
     if payload.get("skipped"):
         print("[sdd] no specs found; skip artifact check")
         return
