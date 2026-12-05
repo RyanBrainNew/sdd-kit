@@ -14,9 +14,9 @@
     "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
     "snapshot": "workflow.json"
   },
-  "state": "DRAFT",
+  "state": "IMPLEMENTING",
   "created_at": "2026-12-05T22:15:13+08:00",
-  "updated_at": "2026-12-05T22:15:13+08:00",
+  "updated_at": "2026-12-05T23:43:16+08:00",
   "pr_url": null,
   "history": [
     {
@@ -24,6 +24,114 @@
       "at": "2026-12-05T22:15:13+08:00",
       "evidence": "created",
       "role": "planner"
+    },
+    {
+      "state": "SPEC_READY",
+      "at": "2026-12-05T23:21:29+08:00",
+      "evidence": "需求范围已确认，与 issue #76 一致（owner 在 Orca 对话确认代跑）",
+      "actor": "human",
+      "session": "cfed421c9fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G0/G1",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-012/spec.md",
+          "sha256": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956",
+          "bytes": 16180
+        }
+      ]
+    },
+    {
+      "state": "DESIGN_READY",
+      "at": "2026-12-05T23:28:56+08:00",
+      "evidence": "design.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G2",
+      "role": "designer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-012/design.md",
+          "sha256": "c322a3027d31e8a33c0713615e95c66cfc2d1b05917192f655805983cae5224a",
+          "bytes": 13098
+        }
+      ]
+    },
+    {
+      "state": "TASKS_READY",
+      "at": "2026-12-05T23:40:19+08:00",
+      "evidence": "tasks.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G3",
+      "role": "planner",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-012/tasks.md#plan",
+          "sha256": "40e40a3b8b6fd15ede9f2ece252c311e50beddf46418839272e5429f7de29925",
+          "bytes": 11257
+        }
+      ]
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T23:40:23+08:00",
+      "evidence": "implementation started automatically by CLI",
+      "actor": "agent",
+      "session": "e6c00768b36e",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T23:43:16+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "25bf8e1a2393",
+      "session_source": "repo-fallback",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-001",
+      "role": "implementer"
     }
-  ]
+  ],
+  "artifact_hashes": {
+    "G0": {
+      "docs/specs/SPEC-REQ-012/spec.md": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956"
+    },
+    "G1": {
+      "docs/specs/SPEC-REQ-012/spec.md": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956"
+    },
+    "G2": {
+      "docs/specs/SPEC-REQ-012/design.md": "c322a3027d31e8a33c0713615e95c66cfc2d1b05917192f655805983cae5224a"
+    },
+    "G3": {
+      "docs/specs/SPEC-REQ-012/tasks.md#plan": "40e40a3b8b6fd15ede9f2ece252c311e50beddf46418839272e5429f7de29925"
+    }
+  },
+  "approved_spec_digest": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956",
+  "approved_at": "2026-12-05T23:21:29+08:00",
+  "approved_by": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "approval_evidence": "需求范围已确认，与 issue #76 一致（owner 在 Orca 对话确认代跑）",
+  "approvals": [
+    {
+      "action": "approve_spec",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-05T23:21:29+08:00",
+      "artifact": "docs/specs/SPEC-REQ-012/spec.md",
+      "sha256": "fe150e21195f250c06b2cb604b46cf215000e88c6f16f9e55c97c512c3a89956"
+    }
+  ],
+  "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "previous_state": "TASKS_READY"
 }

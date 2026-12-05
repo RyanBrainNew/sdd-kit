@@ -785,15 +785,35 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("approve", help="human approval: DRAFT -> SPEC_READY")
     p.add_argument("--spec")
-    p.add_argument("--evidence", required=True)
+    p.add_argument("--evidence")
     p.add_argument("--approver", help="approver identity, default: git config user")
     p.add_argument("--human", action="store_true")
+    p.add_argument(
+        "--request",
+        action="store_true",
+        help="issue a one-time confirmation code for chat approval",
+    )
+    p.add_argument(
+        "--confirm",
+        default=None,
+        help="redeem a one-time confirmation code issued by --request",
+    )
+    p.add_argument(
+        "--ttl",
+        default=None,
+        help="confirmation code lifetime, e.g. 30m, 2h, 90s (default 30m)",
+    )
     p.add_argument("--json", action="store_true")
     p.set_defaults(
-        func=lambda a, w: (
-            _require_human(a),
-            w.approve(a.spec, a.evidence, a.approver),
-        )[1]
+        func=lambda a, w: w.approve(
+            a.spec,
+            a.evidence,
+            a.approver,
+            human=a.human,
+            request=a.request,
+            confirm=a.confirm,
+            ttl=a.ttl,
+        )
     )
 
     p = sub.add_parser(
@@ -887,15 +907,35 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("merge", help="human merge: PR_READY -> MERGED")
     p.add_argument("--spec")
-    p.add_argument("--evidence", required=True)
+    p.add_argument("--evidence")
     p.add_argument("--approver", help="approver identity, default: git config user")
     p.add_argument("--human", action="store_true")
+    p.add_argument(
+        "--request",
+        action="store_true",
+        help="issue a one-time confirmation code for chat delivery approval",
+    )
+    p.add_argument(
+        "--confirm",
+        default=None,
+        help="redeem a one-time confirmation code issued by --request",
+    )
+    p.add_argument(
+        "--ttl",
+        default=None,
+        help="confirmation code lifetime, e.g. 30m, 2h, 90s (default 30m)",
+    )
     p.add_argument("--json", action="store_true")
     p.set_defaults(
-        func=lambda a, w: (
-            _require_human(a),
-            w.merge(a.spec, a.evidence, a.approver),
-        )[1]
+        func=lambda a, w: w.merge(
+            a.spec,
+            a.evidence,
+            a.approver,
+            human=a.human,
+            request=a.request,
+            confirm=a.confirm,
+            ttl=a.ttl,
+        )
     )
 
     p = sub.add_parser(

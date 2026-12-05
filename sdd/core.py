@@ -940,17 +940,47 @@ class Workspace:
         return {"project": self.project_id, "spec": spec, "stdout": result.stdout.strip()}
 
     def approve(
-        self, spec: str | None, evidence: str, approver: str | None = None
+        self,
+        spec: str | None,
+        evidence: str | None = None,
+        approver: str | None = None,
+        human: bool = False,
+        request: bool = False,
+        confirm: str | None = None,
+        ttl: str | None = None,
     ) -> dict[str, Any]:
+        if not human and not request and not confirm:
+            raise ValueError(
+                "approve 需要 --human 或 --confirm；先运行 --request 获取一次性口令"
+            )
+        if human and not evidence:
+            raise ValueError("approve --human 需要 --evidence")
         args = ["approve"]
         if spec:
             args.extend(["--spec", spec])
-        args.extend(["--human", "--evidence", evidence])
+        if request:
+            args.append("--request")
+        elif confirm:
+            args.extend(["--confirm", confirm])
+        else:
+            args.append("--human")
+        if evidence:
+            args.extend(["--evidence", evidence])
+        if ttl:
+            args.extend(["--ttl", ttl])
         if approver:
             args.extend(["--approver", approver])
+        if request or confirm:
+            args.append("--json")
         result = self._run(args)
         resolved = spec or self._resolve_current_spec()
         self.bind_session(resolved)
+        if request or confirm:
+            payload = self._json(result)
+            payload.setdefault("spec", resolved)
+            payload["next"] = self._agent_next(resolved)
+            payload["session"] = self.session_info()
+            return payload
         return {
             "ok": True,
             "spec": resolved,
@@ -1029,17 +1059,47 @@ class Workspace:
         return self._json(result)
 
     def merge(
-        self, spec: str | None, evidence: str, approver: str | None = None
+        self,
+        spec: str | None,
+        evidence: str | None = None,
+        approver: str | None = None,
+        human: bool = False,
+        request: bool = False,
+        confirm: str | None = None,
+        ttl: str | None = None,
     ) -> dict[str, Any]:
+        if not human and not request and not confirm:
+            raise ValueError(
+                "merge 需要 --human 或 --confirm；先运行 --request 获取一次性口令"
+            )
+        if human and not evidence:
+            raise ValueError("merge --human 需要 --evidence")
         args = ["merge"]
         if spec:
             args.extend(["--spec", spec])
-        args.extend(["--human", "--evidence", evidence])
+        if request:
+            args.append("--request")
+        elif confirm:
+            args.extend(["--confirm", confirm])
+        else:
+            args.append("--human")
+        if evidence:
+            args.extend(["--evidence", evidence])
+        if ttl:
+            args.extend(["--ttl", ttl])
         if approver:
             args.extend(["--approver", approver])
+        if request or confirm:
+            args.append("--json")
         result = self._run(args)
         resolved = spec or self._resolve_current_spec()
         self.bind_session(resolved)
+        if request or confirm:
+            payload = self._json(result)
+            payload.setdefault("spec", resolved)
+            payload["next"] = self._agent_next(resolved)
+            payload["session"] = self.session_info()
+            return payload
         return {
             "ok": True,
             "spec": resolved,
