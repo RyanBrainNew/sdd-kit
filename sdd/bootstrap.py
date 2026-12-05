@@ -10,12 +10,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import __version__
 from .agents import merge_managed_block, sync_agents, verify_agents
 from .core import manifest_payload, verify_core, write_manifest
 from .explorer import detect_test_commands
@@ -425,6 +427,314 @@ def render_payload(payload: dict[str, Any]) -> None:
         return
     for error in payload.get("errors", []):
         print(f"[sdd] {error}", file=sys.stderr)
+
+
+def add_upgrade_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add the arguments shared by ``sdd upgrade`` entry points."""
+    parser.add_argument(
+        "--target",
+        default=".",
+        help="target project root (default: current directory)",
+    )
+    parser.add_argument(
+        "--agents",
+        metavar="LIST",
+        default=None,
+        help=(
+            "comma-separated agent entry points to refresh; default: detect "
+            "existing directories and host environment signals: "
+            + AGENT_CHOICE_TEXT
+        ),
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="list planned changes without writing",
+    )
+    parser.add_argument(
+        "--source",
+        help="sdd-kit checkout or sdd directory to upgrade from",
+    )
+    parser.add_argument("--json", action="store_true")
+    parser.set_defaults(no_agent=False, no_skill=False)
+
+
+def build_upgrade_parser(prog: str = "sdd upgrade") -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=prog,
+        description="Upgrade an existing repository-local SDD workspace",
+    )
+    add_upgrade_arguments(parser)
+    return parser
+
+
+def run_upgrade(args: argparse.Namespace) -> dict[str, Any]:
+    """Public CLI adapter used by ``sdd/cli.py``."""
+    return upgrade_repository(args)
+
+
+def upgrade_repository(args: argparse.Namespace) -> dict[str, Any]:
+    """Upgrade an already initialized SDD workspace to the current core."""
+    target = Path(args.target).expanduser().resolve()
+    payload: dict[str, Any] = {
+        "ok": True,
+        "kind": "upgrade",
+        "mode": "upgrade",
+        "target": str(target),
+        "project": None,
+        "from_version": None,
+        "to_version": __version__,
+        "latest": False,
+        "actions": [],
+        "warnings": [],
+        "notices": [],
+        "preserved": [],
+        "checks": [],
+        "errors": [],
+        "dry_run": bool(getattr(args, "dry_run", False)),
+        "next": {
+            "action": "start-work",
+            "command": "python -m sdd start-work --work-item <id> --json",
+        },
+    }
+
+    error = _validate_target(target)
+    if error:
+        return _fail(payload, error)
+
+    version_path = target / "sdd" / "VERSION"
+    config_path = target / "sdd" / "config.json"
+    if not version_path.is_file() or not config_path.is_file():
+        return _fail(
+            payload,
+            (
+                "target is not an initialized SDD workspace (missing "
+                "sdd/VERSION or sdd/config.json); use `sdd init` instead"
+            ),
+            command=f'python -m sdd init --target "{target}"',
+        )
+
+    try:
+        current_version = version_path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        return _fail(payload, f"cannot read sdd/VERSION: {exc}")
+    current_tuple = _version_tuple(current_version)
+    if current_tuple is None:
+        return _fail(
+            payload,
+            f"无法解析仓库 sdd/VERSION={current_version or '-'}；请先修复版本号",
+        )
+
+    try:
+        source, kit_root = _resolve_source(args.source)
+    except ValueError as exc:
+        return _fail(payload, str(exc))
+    if args.source or _looks_like_kit_root(kit_root):
+        if target == kit_root or kit_root in target.parents:
+            return _fail(
+                payload,
+                (
+                    "target is inside the sdd-kit source repository; run "
+                    "sdd upgrade from the project directory or pass a "
+                    "project path"
+                ),
+                command=f'python -m sdd upgrade --target "<repo>"',
+            )
+    try:
+        _validate_source(source)
+    except ValueError as exc:
+        return _fail(payload, str(exc))
+
+    target_version = _read_version(source / "VERSION") or __version__
+    target_tuple = _version_tuple(target_version)
+    if target_tuple is None:
+        return _fail(payload, f"无法解析当前 CLI 版本：{target_version or '-'}")
+    payload["from_version"] = current_version
+    payload["to_version"] = target_version
+
+    try:
+        existing_config = _load_config(config_path)
+    except ValueError as exc:
+        return _fail(payload, str(exc))
+    payload["project"] = str(
+        existing_config.get("project") or target.name
+    )
+
+    if current_tuple > target_tuple:
+        return _fail(
+            payload,
+            (
+                f"目标仓库 sdd/VERSION={current_version} 高于当前 CLI "
+                f"{target_version}；拒绝降级。请先升级 sdd 命令行，或使用"
+                "与目标仓库相同或更新的版本执行升级。"
+            ),
+        )
+    if current_tuple == target_tuple:
+        payload["latest"] = True
+        payload["notices"].append(
+            f"SDD 已是最新版本 {current_version}；没有需要改动的文件。"
+        )
+        return payload
+
+    explicit_agents: list[str] | None = None
+    raw_agents = getattr(args, "agents", None)
+    if raw_agents is not None:
+        try:
+            explicit_agents = parse_agents(raw_agents)
+        except ValueError as exc:
+            return _fail(
+                payload,
+                str(exc),
+                command=f'sdd upgrade --agents "{AGENT_CHOICE_TEXT}"',
+            )
+
+    apply = not payload["dry_run"]
+
+    core_changes = _upgrade_core_changes(source, target)
+    for source_path, destination in core_changes:
+        relative = destination.relative_to(target).as_posix()
+        payload["actions"].append(
+            {
+                "action": "update-core"
+                if destination.exists()
+                else "install-core",
+                "path": relative,
+            }
+        )
+    if core_changes and apply:
+        _apply_core_files(core_changes)
+
+    try:
+        source_config = _load_config(source / "config.json")
+    except ValueError as exc:
+        return _fail(payload, str(exc))
+    desired_config = _upgrade_config(
+        existing_config, source_config, target.name
+    )
+    payload["project"] = str(
+        desired_config.get("project") or target.name
+    )
+    if desired_config != existing_config:
+        payload["actions"].append(
+            {"action": "write-config", "path": "sdd/config.json"}
+        )
+        if apply:
+            config_path.write_text(
+                json.dumps(desired_config, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+    agents_changed = _upgrade_agents_plan(source, target, apply)
+    if agents_changed:
+        payload["actions"].append(
+            {"action": "sync-agent", "path": "AGENTS.md"}
+        )
+
+    manifest_changed, manifest_error = _sync_manifest(target, apply)
+    if manifest_error:
+        payload["errors"].append(manifest_error)
+    elif manifest_changed:
+        payload["actions"].append(
+            {"action": "write-manifest", "path": "sdd/manifest.json"}
+        )
+
+    _run_checks(target, args, apply, payload)
+
+    payload["ok"] = not payload["errors"]
+    payload["warnings"] = _dedupe(payload["warnings"])
+    payload["notices"] = _dedupe(payload["notices"])
+    payload["preserved"] = _dedupe(payload["preserved"])
+    if payload["dry_run"]:
+        payload["warnings"].append("dry-run: no files were changed")
+    if not payload["ok"]:
+        payload["next"] = None
+    return payload
+
+
+def _read_version(path: Path) -> str | None:
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return value or None
+
+
+def _version_tuple(value: str) -> tuple[int, int, int] | None:
+    match = re.fullmatch(
+        r"v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?",
+        str(value).strip(),
+    )
+    if not match:
+        return None
+    return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
+
+
+def _upgrade_core_changes(
+    source: Path,
+    target: Path,
+) -> list[tuple[Path, Path]]:
+    changes: list[tuple[Path, Path]] = []
+    for source_path, relative in _iter_core_files(source):
+        top_level = relative.parts[0] if relative.parts else ""
+        if (
+            top_level in PRESERVED_TOP_LEVEL
+            and (target / "sdd" / top_level).exists()
+        ):
+            continue
+        destination = target / "sdd" / relative
+        if (
+            destination.is_file()
+            and destination.read_bytes() == source_path.read_bytes()
+        ):
+            continue
+        changes.append((source_path, destination))
+    return changes
+
+
+def _upgrade_config(
+    existing: dict[str, Any],
+    defaults: dict[str, Any],
+    target_name: str,
+) -> dict[str, Any]:
+    merged = _merge_missing_defaults(existing, defaults)
+    if not str(merged.get("project") or "").strip():
+        merged["project"] = target_name
+    return merged
+
+
+def _merge_missing_defaults(
+    existing: dict[str, Any],
+    defaults: dict[str, Any],
+) -> dict[str, Any]:
+    merged = dict(existing)
+    for key, value in defaults.items():
+        if key == "project":
+            continue
+        if key not in merged:
+            merged[key] = value
+        elif isinstance(merged[key], dict) and isinstance(value, dict):
+            merged[key] = _merge_missing_defaults(merged[key], value)
+    return merged
+
+
+def _upgrade_agents_plan(
+    source: Path,
+    target: Path,
+    apply: bool,
+) -> bool:
+    block = (source / "agent-block.md").read_text(encoding="utf-8")
+    agents_path = target / "AGENTS.md"
+    existing = (
+        agents_path.read_text(encoding="utf-8")
+        if agents_path.is_file()
+        else ""
+    )
+    expected = merge_managed_block(existing, block)
+    if expected == existing:
+        return False
+    if apply:
+        agents_path.write_text(expected, encoding="utf-8", newline="\n")
+    return True
 
 
 def _fail(

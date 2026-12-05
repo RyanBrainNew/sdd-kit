@@ -9,7 +9,12 @@ from typing import Any
 
 from . import __version__
 from .agents import sync_agents, verify_agents
-from .bootstrap import add_init_arguments, run_init
+from .bootstrap import (
+    add_init_arguments,
+    add_upgrade_arguments,
+    run_init,
+    run_upgrade,
+)
 from .core import (
     SddCommandError,
     Workspace,
@@ -42,6 +47,43 @@ def _print_human(payload: dict[str, Any]) -> None:
                 print(
                     f"[sdd] {action.get('action')}: "
                     f"{action.get('path')}{suffix}"
+                )
+            for item in payload.get("notices", []):
+                print(f"[sdd] {item}")
+            for item in payload.get("preserved", []):
+                print(f"[sdd] kept existing {item}")
+            for item in payload.get("warnings", []):
+                print(f"[sdd] warning: {item}")
+            for check in payload.get("checks", []):
+                if check.get("skipped"):
+                    print(f"[sdd] {check.get('name')}: skipped")
+                elif check.get("ok"):
+                    print(f"[sdd] {check.get('name')}: passed")
+                else:
+                    print(f"[sdd] {check.get('name')}: failed")
+            next_action = payload.get("next") or {}
+            if next_action.get("command"):
+                print(f"[sdd] next: {next_action['command']}")
+        for error in payload.get("errors", []):
+            print(f"[sdd] {error}", file=sys.stderr)
+        return
+    if payload.get("kind") == "upgrade":
+        if payload.get("ok"):
+            if payload.get("latest"):
+                print(
+                    f"[sdd] upgrade {payload.get('target')}: "
+                    f"already at {payload.get('to_version')}"
+                )
+            else:
+                print(
+                    f"[sdd] upgraded {payload.get('target')}: "
+                    f"{payload.get('from_version')} -> "
+                    f"{payload.get('to_version')}"
+                )
+            for action in payload.get("actions", []):
+                print(
+                    f"[sdd] {action.get('action')}: "
+                    f"{action.get('path')}"
                 )
             for item in payload.get("notices", []):
                 print(f"[sdd] {item}")
@@ -486,6 +528,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("init", help="install or repair the SDD workspace")
     add_init_arguments(p)
     p.set_defaults(func=run_init)
+
+    p = sub.add_parser(
+        "upgrade", help="upgrade an existing SDD workspace to this version"
+    )
+    add_upgrade_arguments(p)
+    p.set_defaults(func=run_upgrade)
 
     p = sub.add_parser("resume", help="resume the current session-bound work")
     p.add_argument("--spec", help="explicitly select a Spec")
@@ -1089,16 +1137,20 @@ def _run_explorer(args: argparse.Namespace) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "init":
+    if args.command in {"init", "upgrade"}:
+        kind = args.command
         try:
-            payload = run_init(args)
+            payload = run_init(args) if kind == "init" else run_upgrade(args)
         except (ValueError, OSError) as exc:
             payload = {
                 "ok": False,
-                "kind": "init",
+                "kind": kind,
                 "mode": None,
                 "target": str(Path(args.target).expanduser().resolve()),
                 "project": None,
+                "from_version": None,
+                "to_version": None,
+                "latest": False,
                 "actions": [],
                 "warnings": [],
                 "notices": [],
