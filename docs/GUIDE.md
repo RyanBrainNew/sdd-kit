@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.14.5。
+> 文中文件路径默认相对仓库根目录。当前版本 0.14.6。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.14.5`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.14.6`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -407,6 +407,7 @@ python -m sdd init --target /path/to/repo
 | `--test-command` | 探测不到，或要覆盖探测结果；可重复 |
 | `--ci` | 需要生成 `none` / `github` / `gitlab` / `both` 模板 |
 | `--commit-msg-mode` | 既有仓库沿用 conventional commits 时设为 `loose`；默认 `strict` |
+| `--agents` | 仓库没有 agent 目录，或要显式指定入口；逗号分隔 `claude,agents,codex,cursor` |
 | `--target` | 从 sdd-kit 源码目录初始化另一个仓库 |
 | `--force` | 刷新核心，保留 `config.json`、`context/`、`docs/specs/` 和已有 hooks |
 | `--dry-run` | 只输出计划动作，不写文件 |
@@ -446,10 +447,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.14.5`、`git push origin v0.14.5`。
+2. 提交后打 tag 并推送：`git tag v0.14.6`、`git push origin v0.14.6`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.14.5 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.14.6 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -553,7 +554,9 @@ python -m sdd workflow validate --file sdd/workflows/l2-refactor.json --json
 
 ### 5.6 三层触发与 `/sdd` 入口
 
-`sdd init` 会检测仓库已有的 agent 目录，并按对应格式生成 skill 与显式入口：
+`sdd init` 会检测仓库已有的 agent 目录，也会从宿主环境变量识别 codex / claude /
+cursor；按对应格式生成 skill 与显式入口。仓库没有目录时用
+`sdd init --agents codex`（可逗号分隔多个）强制安装：
 
 | 检测目录 | skill | 显式入口 |
 |---|---|---|
@@ -567,6 +570,10 @@ Spec 就执行 `next.action`，没有 Spec 才进入选路。`--no-skill` 跳过
 所有文件都带 `<!-- SDD:MANAGED:START -->` / `<!-- SDD:MANAGED:END -->` 托管标记：
 托管块内带模板哈希，重复 `sdd init` 只替换未被用户改动的块；用户改过块内容时
 整份文件保留，块外内容也始终保留。没有标记的用户文件不会被改写。
+
+为什么我的仓库没有 /sdd？没有目录、也没有命中环境变量时，init 会提示
+“未检测到 agent 目录，未安装 /sdd”；按提示运行 `sdd init --agents codex`
+（或 `claude,agents,codex,cursor` 中的任意组合）即可补装。
 
 三层触发的确定性并不相同：
 

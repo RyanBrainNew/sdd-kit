@@ -8,9 +8,10 @@ state, audit events or Gate decisions; the state machine stays in
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from .agents import BEGIN_MARKER, END_MARKER
 
@@ -99,6 +100,20 @@ AGENT_TARGETS: dict[str, dict[str, str]] = {
     },
 }
 
+AGENT_CHOICES = tuple(name.lstrip(".") for name in AGENT_TARGETS)
+AGENT_CHOICE_TEXT = ", ".join(AGENT_CHOICES)
+
+AGENT_ENV_SIGNALS: dict[str, tuple[str, ...]] = {
+    ".claude": (
+        "CLAUDE_CODE_SESSION_ID",
+        "CLAUDECODE",
+        "CLAUDE_CODE_ENTRYPOINT",
+    ),
+    ".agents": (),
+    ".codex": ("CODEX_THREAD_ID", "CODEX_SANDBOX"),
+    ".cursor": ("CURSOR_CONVERSATION_ID", "CURSOR_TRACE_ID"),
+}
+
 MANAGED_BLOCK_PATTERN = re.compile(
     re.escape(BEGIN_MARKER) + r".*?" + re.escape(END_MARKER),
     re.DOTALL,
@@ -108,13 +123,61 @@ DIGEST_PATTERN = re.compile(
 )
 
 
-def detect_agents(target: str | Path) -> list[str]:
-    """Return the agent directories already present in the target repository."""
+def _agent_key(name: str) -> str | None:
+    cleaned = name.strip().lower()
+    if not cleaned:
+        return None
+    if not cleaned.startswith("."):
+        cleaned = "." + cleaned
+    return cleaned if cleaned in AGENT_TARGETS else None
+
+
+def normalize_agents(names: Iterable[str]) -> list[str]:
+    """Normalize agent names to ``AGENT_TARGETS`` keys.
+
+    Accepts bare names (``codex``) and directory-style names (``.codex``),
+    ignoring case and surrounding whitespace. Raises ``ValueError`` for an
+    empty list or an unknown name.
+    """
+    selected: set[str] = set()
+    for raw in names:
+        cleaned = str(raw).strip()
+        if not cleaned:
+            continue
+        key = _agent_key(cleaned)
+        if key is None:
+            raise ValueError(
+                f"unknown agent: {cleaned}；可选值：{AGENT_CHOICE_TEXT}"
+            )
+        selected.add(key)
+    if not selected:
+        raise ValueError(
+            f"--agents 不能为空；可选值：{AGENT_CHOICE_TEXT}"
+        )
+    return [name for name in AGENT_TARGETS if name in selected]
+
+
+def parse_agents(value: str) -> list[str]:
+    """Parse a comma-separated ``--agents`` value."""
+    return normalize_agents(str(value).split(","))
+
+
+def _env_has_signal(env: dict[str, str], names: tuple[str, ...]) -> bool:
+    return any(str(env.get(name) or "").strip() for name in names)
+
+
+def detect_agents(
+    target: str | Path,
+    env: dict[str, str] | None = None,
+) -> list[str]:
+    """Return installed agent directories plus agents detected from the host."""
     base = Path(target).expanduser().resolve()
+    source_env = os.environ if env is None else env
     return [
         name
         for name in AGENT_TARGETS
         if (base / name).is_dir()
+        or _env_has_signal(source_env, AGENT_ENV_SIGNALS.get(name, ()))
     ]
 
 
@@ -242,11 +305,18 @@ def _install_file(
 def install_skills(
     target: str | Path,
     apply: bool = True,
+    agents: Iterable[str] | None = None,
 ) -> dict[str, Any]:
-    """Install skills and explicit entry points for detected agents."""
+    """Install skills and explicit entry points for selected agents.
+
+    When ``agents`` is ``None``, agent directories already present in the
+    target repository are used. When a list is supplied, it is normalized and
+    installed even if the corresponding directory does not exist yet.
+    """
     base = Path(target).expanduser().resolve()
+    selected = detect_agents(base) if agents is None else normalize_agents(agents)
     result: dict[str, Any] = {
-        "agents": detect_agents(base),
+        "agents": selected,
         "actions": [],
         "preserved": [],
         "warnings": [],
