@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.14.6。
+> 文中文件路径默认相对仓库根目录。当前版本 0.14.7。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.14.6`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.14.7`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -457,10 +457,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.14.6`、`git push origin v0.14.6`。
+2. 提交后打 tag 并推送：`git tag v0.14.7`、`git push origin v0.14.7`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.14.6 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.14.7 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查

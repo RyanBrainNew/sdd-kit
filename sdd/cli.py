@@ -1137,7 +1137,7 @@ def _run_explorer(args: argparse.Namespace) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command in {"init", "upgrade"}:
+    if args.command in ("init", "upgrade"):
         kind = args.command
         try:
             payload = run_init(args) if kind == "init" else run_upgrade(args)

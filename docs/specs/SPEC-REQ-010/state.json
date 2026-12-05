@@ -16,7 +16,7 @@
   },
   "state": "IMPLEMENTING",
   "created_at": "2026-12-05T08:42:48+08:00",
-  "updated_at": "2026-12-05T16:56:31+08:00",
+  "updated_at": "2026-12-05T17:00:43+08:00",
   "pr_url": null,
   "history": [
     {
@@ -165,6 +165,31 @@
       "action": "task_done",
       "task": "T-003",
       "commit": "5e6728b",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T17:00:43+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "14f82ec4c920",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-004",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T17:00:43+08:00",
+      "evidence": "python -m unittest tests.test_upgrade -v: 18 tests OK; README/GUIDE upgrade docs and launcher/doctor hints verified",
+      "actor": "agent",
+      "session": "14f82ec4c920",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-004",
+      "commit": "5b86ffe",
       "role": "implementer"
     }
   ],

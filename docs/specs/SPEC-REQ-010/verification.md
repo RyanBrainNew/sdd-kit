@@ -28,6 +28,14 @@
 
 - Evidence recorded: Task T-003
 
+- Evidence recorded: Task T-004
+
+### Task T-004
+
+- At: 2026-12-05T17:00:43+08:00
+
+python -m unittest tests.test_upgrade -v: 18 tests OK; README/GUIDE upgrade docs and launcher/doctor hints verified
+
 ### Task T-003
 
 - At: 2026-12-05T16:56:31+08:00
