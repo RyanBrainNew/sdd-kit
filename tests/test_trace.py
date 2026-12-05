@@ -96,7 +96,7 @@ class CommitAuditTests(GitFlowBase):
         errors = engine.check_git(self.root, SPEC_ID, "IMPLEMENTING")
         self.assertTrue(any("文档 Commit" in item or "docs" in item for item in errors))
 
-    @ac("AC-001-3")
+    @ac("AC-001-3", "AC-002-2", "AC-003-1")
     def test_missing_merge_base_reports_error(self):
         """没有主干分支时明确报错。"""
         with tempfile.TemporaryDirectory() as raw:
@@ -119,7 +119,43 @@ class CommitAuditTests(GitFlowBase):
                 ["git", "-C", str(root), "branch", "-m", "trunk"], check=True
             )
             errors = engine.check_git(root, SPEC_ID, "IMPLEMENTING")
-            self.assertTrue(any("merge-base" in item for item in errors))
+            joined = "\n".join(errors)
+            self.assertIn("无法确定 merge-base", joined)
+            self.assertIn("fetch-depth: 0", joined)
+
+    @ac("AC-002-3")
+    def test_clone_without_origin_main_recovers_after_fetch(self):
+        """缺少 origin/main 的副本在补齐主干引用后恢复。"""
+        with tempfile.TemporaryDirectory() as raw:
+            remote = Path(raw) / "origin.git"
+            subprocess.run(
+                ["git", "clone", "-q", "--bare", str(self.root), str(remote)],
+                check=True,
+            )
+            self.git("remote", "add", "origin", str(remote))
+            self.git("fetch", "-q", "origin")
+            for branch in ("main", "master"):
+                self.git("branch", "-D", branch, check=False)
+                self.git(
+                    "update-ref",
+                    "-d",
+                    f"refs/remotes/origin/{branch}",
+                    check=False,
+                )
+
+            errors = engine.check_git(self.root, SPEC_ID, "IMPLEMENTING")
+            self.assertIn("无法确定 merge-base", "\n".join(errors))
+
+            self.git(
+                "fetch",
+                "--no-tags",
+                "origin",
+                "+refs/heads/main:refs/remotes/origin/main",
+            )
+            self.assertEqual(
+                engine.check_git(self.root, SPEC_ID, "IMPLEMENTING"),
+                [],
+            )
 
     @ac("AC-001-3")
     def test_merge_commit_is_skipped(self):

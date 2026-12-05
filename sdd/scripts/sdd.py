@@ -4970,7 +4970,8 @@ def check_git(root: Path, spec_id: str, state: str = "DRAFT") -> list[str]:
     base, _ = resolve_merge_base(root)
     if not base:
         return [
-            "无法确定 merge-base；需要 origin/main、main 或 master 之一"
+            "无法确定 merge-base；需要 origin/main、main 或 master 之一；"
+            "CI 需完整历史（checkout 设 fetch-depth: 0）"
         ]
     try:
         config = load_config(root)
