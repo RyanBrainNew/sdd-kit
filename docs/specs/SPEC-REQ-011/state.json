@@ -1,0 +1,244 @@
+{
+  "spec_id": "SPEC-REQ-011",
+  "title": "CI 浅克隆导致 Spec PR 在 PR_READY 必红",
+  "work_item": "SDD-GH-074",
+  "feat_id": "FEAT-013",
+  "schema": 2,
+  "issue": "https://github.com/RyanBrainNew/sdd-kit/issues/74",
+  "product_type": "传统产品",
+  "risk": "low",
+  "risk_labels": [],
+  "workflow": {
+    "name": "l2-hotfix",
+    "version": 1,
+    "digest": "a8ef83bf4ceab2c21eafea6e4d28aa791f655b06c16b5668257c768c34844753",
+    "snapshot": "workflow.json"
+  },
+  "state": "PR_READY",
+  "created_at": "2026-12-05T19:15:06+08:00",
+  "updated_at": "2026-12-05T20:56:32+08:00",
+  "pr_url": null,
+  "history": [
+    {
+      "state": "DRAFT",
+      "at": "2026-12-05T19:15:06+08:00",
+      "evidence": "created",
+      "role": "planner"
+    },
+    {
+      "state": "SPEC_READY",
+      "at": "2026-12-05T19:56:43+08:00",
+      "evidence": "需求范围已确认，与 issue #74 一致",
+      "actor": "human",
+      "session": "0afb6450cd27",
+      "session_source": "repo-fallback",
+      "source": "cli",
+      "gate": "G0/G1",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-011/spec.md",
+          "sha256": "af6b90c8ebfd27ab1f5f8ce8ced4cb9ebc995c66b9d31929e7a6ad5c30c73075",
+          "bytes": 10228
+        }
+      ]
+    },
+    {
+      "state": "DESIGN_READY",
+      "at": "2026-12-05T20:12:21+08:00",
+      "evidence": "design.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G2",
+      "role": "designer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-011/design.md",
+          "sha256": "3f166466802e259806af456c37dcd68701c810be3fdcfd8318ff6794a861d36a",
+          "bytes": 6722
+        }
+      ]
+    },
+    {
+      "state": "TASKS_READY",
+      "at": "2026-12-05T20:15:10+08:00",
+      "evidence": "tasks.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G3",
+      "role": "planner",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-011/tasks.md#plan",
+          "sha256": "f3adad2fe6cbd0892f7ac021e0c1413af0c4c9feeb90cd2b7f193a9b65baa7ef",
+          "bytes": 5373
+        }
+      ]
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T20:15:14+08:00",
+      "evidence": "implementation started automatically by CLI",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T20:25:15+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-001",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T20:25:15+08:00",
+      "evidence": "python -m unittest tests.test_ci_contract -v -> Ran 1 test OK; workflow checkout fetch-depth: 0 + merge-base rationale comment",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-001",
+      "commit": "d764037",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T20:25:40+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-002",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T20:25:40+08:00",
+      "evidence": "python -m unittest tests.test_trace.CommitAuditTests -v -> Ran 5 tests OK; missing merge-base error retains original failure and adds fetch-depth: 0 hint; missing origin/main recovers after explicit main ref fetch",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-002",
+      "commit": "100c514",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T20:28:10+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-003",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T20:28:11+08:00",
+      "evidence": "python -m unittest tests.test_sdd.GateBoundaryTests.test_release_metadata_and_ci_contract tests.test_install_script -v -> Ran 13 tests OK; python -m unittest tests.test_site -v -> Ran 35 tests OK; version 0.14.8 and manifest regenerated",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-003",
+      "commit": "9c6912a",
+      "role": "implementer"
+    },
+    {
+      "state": "VERIFYING",
+      "at": "2026-12-05T20:28:11+08:00",
+      "evidence": "all tasks completed",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G4",
+      "role": "implementer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-011/tasks.md#plan",
+          "sha256": "934bd87a1491c79a2a89e9cb20f529d19f425f6a10c0e61e02dc2d743ebf362b",
+          "bytes": 5328
+        }
+      ]
+    },
+    {
+      "state": "PR_READY",
+      "at": "2026-12-05T20:56:32+08:00",
+      "evidence": "全量 unittest 通过；工作流完整历史、缺基线提示、恢复测试、版本与 manifest 校验均通过",
+      "actor": "agent",
+      "session": "7b9e9b6de17f",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G5",
+      "role": "verifier",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-011/verification.md",
+          "sha256": "f1fd546493b0a3432f14af97fe7090bad97e756e1a6f71a69bf5927bb66f5a71",
+          "bytes": 3603
+        }
+      ]
+    }
+  ],
+  "artifact_hashes": {
+    "G0": {
+      "docs/specs/SPEC-REQ-011/spec.md": "af6b90c8ebfd27ab1f5f8ce8ced4cb9ebc995c66b9d31929e7a6ad5c30c73075"
+    },
+    "G1": {
+      "docs/specs/SPEC-REQ-011/spec.md": "af6b90c8ebfd27ab1f5f8ce8ced4cb9ebc995c66b9d31929e7a6ad5c30c73075"
+    },
+    "G2": {
+      "docs/specs/SPEC-REQ-011/design.md": "3f166466802e259806af456c37dcd68701c810be3fdcfd8318ff6794a861d36a"
+    },
+    "G3": {
+      "docs/specs/SPEC-REQ-011/tasks.md#plan": "f3adad2fe6cbd0892f7ac021e0c1413af0c4c9feeb90cd2b7f193a9b65baa7ef"
+    },
+    "G4": {
+      "docs/specs/SPEC-REQ-011/tasks.md#plan": "934bd87a1491c79a2a89e9cb20f529d19f425f6a10c0e61e02dc2d743ebf362b"
+    },
+    "G5": {
+      "docs/specs/SPEC-REQ-011/verification.md": "f1fd546493b0a3432f14af97fe7090bad97e756e1a6f71a69bf5927bb66f5a71"
+    }
+  },
+  "approved_spec_digest": "af6b90c8ebfd27ab1f5f8ce8ced4cb9ebc995c66b9d31929e7a6ad5c30c73075",
+  "approved_at": "2026-12-05T19:56:43+08:00",
+  "approved_by": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "approval_evidence": "需求范围已确认，与 issue #74 一致",
+  "approvals": [
+    {
+      "action": "approve_spec",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-05T19:56:43+08:00",
+      "artifact": "docs/specs/SPEC-REQ-011/spec.md",
+      "sha256": "af6b90c8ebfd27ab1f5f8ce8ced4cb9ebc995c66b9d31929e7a6ad5c30c73075"
+    }
+  ],
+  "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "previous_state": "VERIFYING"
+}
