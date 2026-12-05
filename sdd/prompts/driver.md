@@ -37,7 +37,8 @@ while next.action != done:
     sdd_submit_artifact（自动跑 test_commands 并进入 PR_READY）
   如果是 confirm_merge:
     确认 PR_BODY.md 已生成
-    停止，等待人类运行 sdd merge --human
+    展示交付摘要，运行 sdd merge --request，把口令和有效期发给人类
+    收到人类回复后运行 sdd merge --confirm <code>；确认前不要创建 PR
   如果是 open_pr:
     提交并推送交付确认
     用 PR_BODY.md 开 PR，调用 sdd_pr 记录 URL

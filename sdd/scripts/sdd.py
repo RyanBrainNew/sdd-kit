@@ -6410,8 +6410,8 @@ def build_next_action(
                 "prompt": "sdd/prompts/spec.md",
                 "artifact": f"{relative_dir}/spec.md",
                 "done_when": (
-                    "sdd check --stage spec 通过，然后由人类运行 "
-                    "python -m sdd approve --human"
+                    "sdd check --stage spec 通过，然后运行 python -m sdd "
+                    "approve --request；展示口令并等待人类回复后执行 --confirm"
                 ),
             }
         )
@@ -6530,7 +6530,8 @@ def build_next_action(
                 "prompt": "sdd/prompts/delivery.md",
                 "artifact": f"{relative_dir}/PR_BODY.md",
                 "done_when": (
-                    "人工确认交付并运行 sdd merge --human；确认前不要创建 PR"
+                    "运行 sdd merge --request；展示口令并等待人类回复后执行 "
+                    "--confirm；确认前不要创建 PR"
                 ),
             }
         )
@@ -7051,6 +7052,9 @@ def build_inbox_item(
                 f"python -m sdd merge --spec {spec_id} --human "
                 '--evidence "交付已确认"'
             ),
+            "request_command": (
+                f"python -m sdd merge --spec {spec_id} --request --json"
+            ),
         }
     elif state_name == "DRAFT":
         item = {
@@ -7064,6 +7068,9 @@ def build_inbox_item(
             "command": (
                 f"python -m sdd approve --spec {spec_id} --human "
                 '--evidence "需求已确认"'
+            ),
+            "request_command": (
+                f"python -m sdd approve --spec {spec_id} --request --json"
             ),
         }
     else:

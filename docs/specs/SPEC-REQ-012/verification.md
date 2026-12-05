@@ -24,6 +24,14 @@
 
 - Evidence recorded: Task T-001
 
+- Evidence recorded: Task T-002
+
+### Task T-002
+
+- At: 2026-12-05T23:58:35+08:00
+
+python -m unittest (4 merge chat tests): 4 passed
+
 ### Task T-001
 
 - At: 2026-12-05T23:55:23+08:00

@@ -351,12 +351,14 @@ DRAFT
 |---|---|---|
 | 1 | 给一个工作项 | 例如“按 srdcloud-553377 做这次需求”，不需要说当前阶段 |
 | 2 | 审 Spec | 看 `docs/specs/<Spec ID>/spec.md` 的范围、AC、未决问题 |
-| 3 | 执行 Spec 确认 | `python -m sdd approve --spec <Spec ID> --human --evidence "需求已确认"` |
+| 3 | 在对话内确认 Spec | Agent 展示范围摘要并运行 `approve --request`；你回复“确认 <口令>”，Agent 再执行 `approve --confirm <code>` |
 | 3a | 审批后范围变化 | Agent 先 `python -m sdd change --spec <Spec ID> --reason "..."`；人审 change-set 后执行 `reapprove --human` |
-| 4 | 确认交付 | 看 `PR_BODY.md`、AC 证据、diff、CI；确认后执行 `python -m sdd merge --spec <Spec ID> --human --evidence "交付已确认"` |
+| 4 | 在对话内确认交付 | 看 `PR_BODY.md`、AC 证据、diff、CI；Agent 运行 `merge --request`，你回复口令，Agent 再执行 `merge --confirm <code>` |
 | 5 | 审 PR 并合并 | Agent 用 `PR_BODY.md` 创建 PR；管理员按仓库规则审核合并 |
 
-**这就是正常流程的全部人工步骤。**
+**这就是正常流程的全部人工步骤。** 口令默认 30 分钟、单次有效，并绑定当前
+`spec.md` / `PR_BODY.md` 摘要；重复、过期、Spec/Gate 不符或摘要变化都会被拒绝。
+不要让用户切到终端；旧 `--human` 只是兼容路径。
 
 ### 4.3 例外：什么时候人会额外被打断？
 
@@ -715,20 +717,32 @@ python -m sdd submit --spec SPEC-ORDER-001 --artifact spec.md `
   "human_checkpoint": {
     "required": true,
     "type": "spec_approval",
-    "command": "python -m sdd approve --spec SPEC-ORDER-001 --human --evidence \"需求已确认\""
+    "command": "python -m sdd approve --spec SPEC-ORDER-001 --request --json",
+    "confirm_command": "python -m sdd approve --spec SPEC-ORDER-001 --confirm <code> --evidence \"<用户原话>\"",
+    "message": "展示摘要和口令有效期，收到人类回复后再执行 --confirm；不要让用户切到终端。"
   }
 }
 ```
 
 Agent 到这里必须停。
 
-### 6.3 人确认 Spec
+### 6.3 在对话内确认 Spec
 
 ```powershell
-python -m sdd approve --spec SPEC-ORDER-001 --human --evidence "需求已确认"
+python -m sdd approve --spec SPEC-ORDER-001 --request --json
 ```
 
-没有 `--human` 会被拒绝。这一步同时生成 G0/G1 报告。
+输出 `code`、`digest`、`expires_at` 和一行可直接发给用户的提示，例如
+“请在对话里回复：确认 7K2M-9QX4（30 分钟内有效）”。人类回复后执行：
+
+```powershell
+python -m sdd approve --spec SPEC-ORDER-001 --confirm 7K2M-9QX4 `
+  --evidence "范围没问题，可以继续"
+```
+
+这一步同时生成 G0/G1 报告；`state.history` 记录 `actor=human`、`channel=chat`、
+`approver`、`evidence`、`digest` 和 `code_fingerprint`。没有 `--human` 或有效
+`--confirm` 会被拒绝。旧终端路径 `approve --human` 仍可用。
 
 ### 6.4 自动完成 Design 和 Tasks
 
@@ -785,13 +799,21 @@ python -m sdd report --spec SPEC-ORDER-001 --json
 
 `PR_BODY.md` 仍保留 T-02 需要的 Spec 文件列表、Spec Item 列表和 AC 验证清单。
 
-### 6.8 人确认交付，随后创建 PR
+### 6.8 在对话内确认交付，随后创建 PR
 
 ```powershell
-python -m sdd merge --spec SPEC-ORDER-001 --human --evidence "交付已确认"
+python -m sdd merge --spec SPEC-ORDER-001 --request --json
 ```
 
-没有 `--human` 会被拒绝。CLI 会再跑一次 CI 级校验；通过后状态机进入 `MERGED`。
+Agent 展示交付摘要、口令和有效期；人类回复后执行：
+
+```powershell
+python -m sdd merge --spec SPEC-ORDER-001 --confirm 7K2M-9QX4 `
+  --evidence "交付已确认"
+```
+
+没有 `--human` 或有效 `--confirm` 会被拒绝。CLI 会再跑一次 CI 级校验；通过后
+状态机进入 `MERGED`。旧终端路径 `merge --human` 仍可用。
 之后 Agent 用 `PR_BODY.md` 创建 PR，并登记 URL：
 
 ```powershell

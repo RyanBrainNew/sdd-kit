@@ -74,17 +74,25 @@ python -m sdd explorer --workspace ..\workspace.json --json
 
 `l2-standard` 正常流程只有两个人类停止点：
 
-| 检查点 | 谁做 | 命令 |
+| 检查点 | 谁做 | 主路径 |
 |---|---|---|
-| Spec 确认 | 人 | `python -m sdd approve --spec <spec> --human --evidence "需求已确认"` |
-| PR 合并 | 人 | `python -m sdd merge --spec <spec> --human --evidence "PR merged"` |
+| Spec 确认 | Agent 发起，人在对话回复口令 | `approve --request` → 展示摘要和口令 → 人回复 → `approve --confirm <code>` |
+| 交付确认 | Agent 发起，人在对话回复口令 | `merge --request` → 展示摘要和口令 → 人回复 → `merge --confirm <code>` |
+
+对话内确认的硬约束：
+
+- Agent 必须先展示当前工件摘要和有效期，再让人类回复口令；不要让用户切到终端。
+- 口令默认 30 分钟、单次使用，绑定 Spec、Gate 和当前工件摘要；过期、重复、
+  错 Spec、错 Gate 或摘要变化都拒绝。
+- Agent 只能在收到人类消息中的口令后执行 `--confirm`，不得自行生成、猜测或复用。
+- 旧 `--human` 终端路径仍可用；审计字段以 `channel=chat` 区分对话内确认。
 
 `l2-hotfix` 仍是两个停止点，但 G2 自动通过，设计使用轻量模板；高风险或命中
 `risk_stop` 的需求不允许使用该预设。`l2-strict` 的 G0–G5 全部需要人工确认，
 `verification.md` 还必须有独立审查章节，reviewer session 不能等于实现 session。
 
 `approve`、`reapprove`、`merge`、`unblock`、`rewind`、`waive` 只能由人执行；
-MCP 不暴露这些工具。
+`--request` 只是签发口令，`--confirm` 必须由人类回复触发；MCP 不暴露这些工具。
 人工命令可加 `--approver "张三 <zhang@example.com>"`；不传时取 Git 配置。
 Agent 不传 `--approver`，也不得代替人执行这些命令。
 

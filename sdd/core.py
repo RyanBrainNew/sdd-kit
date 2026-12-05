@@ -1322,10 +1322,21 @@ class Workspace:
                 "type": "spec_approval",
                 "artifact": f"{spec_dir.as_posix()}/spec.md",
                 "command": (
+                    f"python -m sdd approve --spec {spec} --request --json"
+                ),
+                "confirm_command": (
+                    f"python -m sdd approve --spec {spec} --confirm <code> "
+                    "--evidence \"<用户原话>\""
+                ),
+                "terminal_command": (
                     f"python -m sdd approve --spec {spec} --human "
                     "--evidence \"需求已确认\""
                 ),
-                "message": "人类确认需求范围后执行 approve；Agent 不得继续下一阶段。",
+                "message": (
+                    "先展示 Spec 范围摘要，运行 --request 取得一次性口令，"
+                    "把口令和有效期发给人类；收到人类回复后再执行 --confirm。"
+                    "不要让用户切到终端。"
+                ),
             }
         if state == "PR_READY":
             return {
@@ -1333,11 +1344,20 @@ class Workspace:
                 "type": "delivery_confirmation",
                 "artifact": f"{spec_dir.as_posix()}/PR_BODY.md",
                 "command": (
+                    f"python -m sdd merge --spec {spec} --request --json"
+                ),
+                "confirm_command": (
+                    f"python -m sdd merge --spec {spec} --confirm <code> "
+                    "--evidence \"<用户原话>\""
+                ),
+                "terminal_command": (
                     f"python -m sdd merge --spec {spec} --human "
                     "--evidence \"交付已确认\""
                 ),
                 "message": (
-                    "人类确认交付后执行 merge；确认前 Agent 不得创建 PR。"
+                    "先展示交付摘要，运行 --request 取得一次性口令，"
+                    "把口令和有效期发给人类；收到人类回复后再执行 --confirm。"
+                    "确认前不要创建 PR，也不要让用户切到终端。"
                 ),
             }
         manual = self._manual_gate_checkpoint(spec)
