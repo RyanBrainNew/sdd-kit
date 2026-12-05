@@ -346,7 +346,6 @@ class UpgradeCliTest(unittest.TestCase):
         self.assertTrue(payload["ok"], payload["checks"])
         self.assertEqual(payload["errors"], 0)
 
-    @unittest.skip("implemented in T-003")
     def test_upgrade_refreshes_existing_agent_entry(self):
         root = self.make_legacy_repo()
         (root / ".claude").mkdir()
@@ -357,7 +356,6 @@ class UpgradeCliTest(unittest.TestCase):
         self.assertTrue(command.is_file())
         self.assertIn(BEGIN_MARKER, skill.read_text(encoding="utf-8"))
 
-    @unittest.skip("implemented in T-003")
     def test_upgrade_installs_env_detected_agent(self):
         root = self.make_legacy_repo()
         self.assertFalse((root / ".codex").exists())
@@ -365,7 +363,6 @@ class UpgradeCliTest(unittest.TestCase):
         self.assertTrue((root / ".codex" / "skills" / "sdd" / "SKILL.md").is_file())
         self.assertTrue((root / ".codex" / "prompts" / "sdd.md").is_file())
 
-    @unittest.skip("implemented in T-003")
     def test_upgrade_preserves_user_modified_entry(self):
         root = self.make_legacy_repo()
         skill = root / ".claude" / "skills" / "sdd" / "SKILL.md"

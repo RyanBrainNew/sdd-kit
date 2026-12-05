@@ -663,6 +663,17 @@ def upgrade_repository(args: argparse.Namespace) -> dict[str, Any]:
         if apply:
             (target / relative).mkdir(parents=True, exist_ok=True)
 
+    if not getattr(args, "no_skill", False):
+        skills = install_skills(
+            target, apply, agents=explicit_agents
+        )
+        payload["actions"].extend(skills["actions"])
+        payload["preserved"].extend(skills["preserved"])
+        payload["warnings"].extend(skills["warnings"])
+        payload["errors"].extend(skills["errors"])
+        if explicit_agents is None and not skills["agents"]:
+            payload["warnings"].append(NO_AGENT_WARNING)
+
     manifest_changed, manifest_error = _sync_manifest(target, apply)
     if manifest_error:
         payload["errors"].append(manifest_error)

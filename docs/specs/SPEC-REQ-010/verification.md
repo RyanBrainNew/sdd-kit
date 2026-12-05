@@ -24,6 +24,14 @@
 
 - Evidence recorded: Task T-001
 
+- Evidence recorded: Task T-002
+
+### Task T-002
+
+- At: 2026-12-05T16:54:23+08:00
+
+python -m unittest tests.test_upgrade.UpgradeCliTest.test_upgrade_refreshes_hooks tests.test_upgrade.UpgradeCliTest.test_upgrade_creates_prd_index_and_gitignore tests.test_upgrade.UpgradeCliTest.test_upgraded_workspace_passes_doctor -v: 3 tests OK; verify-core and verify-agent pass
+
 ### Task T-001
 
 - At: 2026-12-05T16:51:14+08:00
