@@ -14,9 +14,9 @@
     "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
     "snapshot": "workflow.json"
   },
-  "state": "IMPLEMENTING",
+  "state": "PR_READY",
   "created_at": "2026-12-05T08:42:48+08:00",
-  "updated_at": "2026-12-05T17:00:43+08:00",
+  "updated_at": "2026-12-05T17:46:22+08:00",
   "pr_url": null,
   "history": [
     {
@@ -191,6 +191,69 @@
       "task": "T-004",
       "commit": "5b86ffe",
       "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T17:31:59+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "14f82ec4c920",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-005",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-05T17:31:59+08:00",
+      "evidence": "python -m unittest discover -s tests -v: 460 tests OK (skipped=3); verify-core and verify-agent pass; 0.11.2 fixture upgrade -> doctor 9 checks 0 error, second run latest=true, business sha256 unchanged",
+      "actor": "agent",
+      "session": "14f82ec4c920",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-005",
+      "commit": "bec7e43",
+      "role": "implementer"
+    },
+    {
+      "state": "VERIFYING",
+      "at": "2026-12-05T17:31:59+08:00",
+      "evidence": "all tasks completed",
+      "actor": "agent",
+      "session": "14f82ec4c920",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G4",
+      "role": "implementer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-010/tasks.md#plan",
+          "sha256": "edbdb3f03823668b4f5c411876e84c47d1be0fc5cc15e73c6c9a52e2c735b25f",
+          "bytes": 11201
+        }
+      ]
+    },
+    {
+      "state": "PR_READY",
+      "at": "2026-12-05T17:46:22+08:00",
+      "evidence": "python -m unittest discover -s tests -v: 460 tests OK (skipped=3); verify-core/verify-agent pass; check --stage verify 10/10 pass; 0.11.2 fixture: doctor 0 error, second upgrade latest=true, dry-run git status unchanged",
+      "actor": "agent",
+      "session": "14f82ec4c920",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G5",
+      "role": "verifier",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-010/verification.md",
+          "sha256": "d1c010193786db321abd5c71583b2eb90eb9ee10b5b3b2ca4fc506d556c16f61",
+          "bytes": 27316
+        }
+      ]
     }
   ],
   "artifact_hashes": {
@@ -205,6 +268,12 @@
     },
     "G3": {
       "docs/specs/SPEC-REQ-010/tasks.md#plan": "edbdb3f03823668b4f5c411876e84c47d1be0fc5cc15e73c6c9a52e2c735b25f"
+    },
+    "G4": {
+      "docs/specs/SPEC-REQ-010/tasks.md#plan": "edbdb3f03823668b4f5c411876e84c47d1be0fc5cc15e73c6c9a52e2c735b25f"
+    },
+    "G5": {
+      "docs/specs/SPEC-REQ-010/verification.md": "d1c010193786db321abd5c71583b2eb90eb9ee10b5b3b2ca4fc506d556c16f61"
     }
   },
   "approved_spec_digest": "e2f784ecc91cfdc37648208f57643e0633259d91e4be5e9723e085e31a225646",
@@ -221,5 +290,5 @@
     }
   ],
   "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
-  "previous_state": "TASKS_READY"
+  "previous_state": "VERIFYING"
 }
