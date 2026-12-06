@@ -99,7 +99,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.15.0"
+VERSION = "0.15.1"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
@@ -5250,9 +5250,7 @@ def check_git(root: Path, spec_id: str, state: str = "DRAFT") -> list[str]:
         _, recent, _ = git_read(root, ["log", "-20", "--pretty=%B"])
         if f"Spec-Id: {spec_id}" in recent:
             return []
-        return [
-            f"merge-base {base[:7]} 之后没有 `Spec-Id: {spec_id}` 的 commit"
-        ]
+        return missing_spec_commit_errors(root, base, spec_id)
     errors: list[str] = []
     seen_spec = False
     for sha in shas:
@@ -5261,10 +5259,38 @@ def check_git(root: Path, spec_id: str, state: str = "DRAFT") -> list[str]:
         if record and record["spec_id"] == spec_id:
             seen_spec = True
     if not seen_spec:
-        errors.append(
-            f"merge-base {base[:7]} 之后没有 `Spec-Id: {spec_id}` 的 commit"
-        )
+        errors.extend(missing_spec_commit_errors(root, base, spec_id))
     return list(dict.fromkeys(errors))
+
+
+def missing_spec_commit_errors(
+    root: Path, base: str, spec_id: str
+) -> list[str]:
+    message = f"merge-base {base[:7]} 之后没有 `Spec-Id: {spec_id}` 的 commit"
+    errors = [message]
+    try:
+        config = load_config(root)
+        directory = spec_dir_for(root, config, spec_id)
+        state = load_json(directory / "state.json")
+    except (SddError, OSError, ValueError):
+        return errors
+    if not isinstance(state, dict):
+        return errors
+    if str(state.get("state") or "") != "PR_READY":
+        return errors
+    pr_url = str(state.get("pr_url") or "").strip()
+    if not pr_url:
+        return errors
+    errors.append(
+        f"该 Spec 仍为 PR_READY（PR：{pr_url}）；"
+        "请先确认 PR 是否已合并：若已合并，运行 "
+        f"`python -m sdd merge --spec {spec_id} --request` 获取对话口令，"
+        "或由人工运行 "
+        f"`python -m sdd merge --spec {spec_id} --human "
+        '--evidence "PR merged"`；'
+        "也可以先运行 `python -m sdd doctor` 查看所有未回写的 Spec。"
+    )
+    return errors
 
 
 def run_checks(

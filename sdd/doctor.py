@@ -437,6 +437,143 @@ def _check_multi_repo(root: Path) -> dict[str, str]:
     )
 
 
+def _gh_pr_view(pr_url: str) -> tuple[dict[str, Any] | None, str]:
+    try:
+        completed = subprocess.run(
+            ["gh", "pr", "view", pr_url, "--json", "state,mergedAt"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+    except FileNotFoundError:
+        return None, "gh 不可用（未安装或不在 PATH）"
+    except subprocess.TimeoutExpired:
+        return None, "gh 调用超时"
+    except OSError as exc:
+        return None, f"gh 不可用（{exc}）"
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout).strip()
+        first_line = detail.splitlines()[0][:200] if detail else ""
+        return None, "gh 调用失败" + (f"：{first_line}" if first_line else "")
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return None, "gh 返回无法解析的 JSON"
+    if not isinstance(payload, dict):
+        return None, "gh 返回的 JSON 不是对象"
+    return payload, ""
+
+
+def _merge_confirmation_commands(spec_id: str) -> str:
+    return (
+        f"`python -m sdd merge --spec {spec_id} --request`（对话口令版：把返回的 "
+        "instruction 原样交给人类，收到 `确认 <code>` 后再执行 "
+        f"`python -m sdd merge --spec {spec_id} --confirm <code> "
+        '--evidence "PR merged"`）'
+        f"，或由人工执行 `python -m sdd merge --spec {spec_id} --human "
+        '--evidence "PR merged"`。'
+    )
+
+
+def _check_stale_specs(
+    root: Path, config: dict[str, Any] | None
+) -> dict[str, str]:
+    raw_root = str((config or {}).get("spec_root") or "docs/specs")
+    base = Path(raw_root)
+    if not base.is_absolute():
+        base = root / base
+
+    merged: list[tuple[str, str, str]] = []
+    warnings: list[str] = []
+    if base.is_dir():
+        for state_path in sorted(base.glob("*/state.json")):
+            try:
+                payload = json.loads(
+                    state_path.read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError) as exc:
+                warnings.append(
+                    f"{state_path.parent.name} 的 state.json 无法读取：{exc}"
+                )
+                continue
+            if not isinstance(payload, dict):
+                continue
+            if str(payload.get("state") or "") != "PR_READY":
+                continue
+            spec_id = str(payload.get("spec_id") or state_path.parent.name)
+            pr_url = str(payload.get("pr_url") or "").strip()
+            if not pr_url:
+                warnings.append(
+                    f"{spec_id} 处于 PR_READY，但没有 pr_url，"
+                    "无法验证 PR 是否已合并；补 pr_url 或确认交付："
+                    + _merge_confirmation_commands(spec_id)
+                )
+                continue
+            pr, error = _gh_pr_view(pr_url)
+            if pr is None:
+                warnings.append(
+                    f"{spec_id} 处于 PR_READY（PR：{pr_url}），"
+                    f"无法验证 PR 状态：{error}。"
+                    "安装并登录 gh 后重跑 `python -m sdd doctor`；"
+                    "离线时可先人工确认 PR 状态。"
+                )
+                continue
+            pr_state = str(pr.get("state") or "").upper()
+            merged_at = str(pr.get("mergedAt") or "").strip()
+            if pr_state == "MERGED" or merged_at:
+                merged.append((spec_id, pr_url, merged_at or "-"))
+
+    parts: list[str] = []
+    if merged:
+        details = "；".join(
+            f"{spec_id}（PR：{pr_url}，mergedAt={merged_at}）"
+            for spec_id, pr_url, merged_at in merged
+        )
+        parts.append(
+            "以下 Spec 的 PR 已合并，但 state.json 仍是 PR_READY："
+            + details
+            + "。补签（对话口令版）："
+            + "；".join(
+                _merge_confirmation_commands(spec_id)
+                for spec_id, _, _ in merged
+            )
+        )
+    parts.extend(warnings)
+
+    if merged:
+        return _check(
+            "stale-specs",
+            "PR 已合并回写",
+            "error",
+            "；".join(parts),
+            "对每个已合并的 Spec 运行 "
+            + " 或 ".join(
+                f"`python -m sdd merge --spec {spec_id} --request`"
+                for spec_id, _, _ in merged
+            )
+            + "，完成对话确认后提交 state.json；"
+            "也可由人工运行对应 `--human --evidence \"PR merged\"` 命令。",
+        )
+    if warnings:
+        return _check(
+            "stale-specs",
+            "PR 已合并回写",
+            "warning",
+            "；".join(parts),
+            "确认 PR 状态后补签；gh 不可用时可人工核对 PR 并运行 "
+            "`python -m sdd merge --spec <spec> --request` 或对应的 `--human` 命令。",
+        )
+    return _check(
+        "stale-specs",
+        "PR 已合并回写",
+        "ok",
+        "没有 PR 已合并但未回写的 Spec。",
+        "无需修复。",
+    )
+
+
 def run_doctor(root: str | Path) -> dict[str, Any]:
     base = Path(root).expanduser().resolve()
     config, config_error = _load_config(base)
@@ -449,6 +586,7 @@ def run_doctor(root: str | Path) -> dict[str, Any]:
         _check_project(base, config, config_error),
         _check_version(base),
         _check_entry(base),
+        _check_stale_specs(base, config),
         _check_multi_repo(base),
     ]
     errors = sum(1 for item in checks if item["status"] == "error")

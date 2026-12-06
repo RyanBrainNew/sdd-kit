@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.15.0。
+> 文中文件路径默认相对仓库根目录。当前版本 0.15.1。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.15.0`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.15.1`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -459,10 +459,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.15.0`、`git push origin v0.15.0`。
+2. 提交后打 tag 并推送：`git tag v0.15.1`、`git push origin v0.15.1`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.15.0 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.15.1 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
@@ -479,9 +479,12 @@ python -m sdd check --all --stage ci --check-git
 `git show HEAD:AGENTS.md` 确认托管块已提交，再检查 `core.hooksPath` 下的
 `pre-commit` / `commit-msg` / `pre-push`、hook 日志是否存在、
 `config.test_commands`、`project` 是否为目录名兜底、
-`sdd/VERSION` 与 manifest 版本是否一致，以及当前仓库应使用 `python -m sdd` 还是全局
-`sdd`。每个失败项都附修复建议；error 非零退出，warning 不影响退出码。加 `--json`
-可获得稳定的 `checks[].id|status|message|fix` 字段。
+`sdd/VERSION` 与 manifest 版本是否一致、`PR_READY` Spec 的 PR 是否已经合并但未回写，
+以及当前仓库应使用 `python -m sdd` 还是全局 `sdd`。`stale-specs` 会调用
+`gh pr view <url> --json state,mergedAt`；`gh` 未安装、未登录或网络失败时只输出
+warning，不会把离线环境误判为 error。每个失败项都附修复建议；error 非零退出，
+warning 不影响退出码。加 `--json` 可获得稳定的
+`checks[].id|status|message|fix` 字段。
 
 如果当前仓库还没有 Spec，`check --all` 会跳过，不会一接入就红。
 
@@ -1498,6 +1501,25 @@ Windows 下 Hook 由 Git Bash 执行。不要用 `--no-verify` 绕过。
 2. 运行 `sdd doctor`，`entry` 检查项会给出实际运行的版本和核心路径。
 3. 如果版本已更新，但 stderr 出现“repository sdd/VERSION is …”，说明项目核心需要升级：运行 `sdd upgrade`（见 #69）。两边版本相同不会提示。
 4. 需要临时运行仓库内核心时显式执行 `sdd --local ...` 或 `python -m sdd ...`；`sdd --kit ...` 可显式声明使用安装版。
+
+### 14.11 PR 已合并但 Spec 没回写怎么办
+
+`check --all --stage ci --check-git` 报“merge-base ... 之后没有 `Spec-Id:
+<spec>` 的 commit”，但当前改动与这个 Spec 无关时，先怀疑那个 Spec 的 PR
+已经合并、`state.json` 却还停在 `PR_READY`。
+
+1. 运行 `python -m sdd doctor --json`，查看 `stale-specs`：
+   - `error` 表示 `gh` 已确认 PR 合并，但 Spec 未回写；
+   - `warning` 表示缺少 `pr_url`，或 `gh` 不可用/未登录/网络失败，无法自动验证。
+2. 打开该 Spec 的 `docs/specs/<spec>/state.json` 和 `pr_url`，确认 PR 状态后补签：
+   - 对话口令版：`python -m sdd merge --spec <spec> --request`，把返回的
+     instruction 交给人类；收到 `确认 <code>` 后运行
+     `python -m sdd merge --spec <spec> --confirm <code> --evidence "PR merged"`；
+   - 人工终端版：`python -m sdd merge --spec <spec> --human --evidence "PR merged"`。
+3. 补签后复跑 `python -m sdd check --all --stage ci --check-git`。不要改当前
+   分支去补那个 Spec 的 commit，也不要放宽 `--check-git`。
+
+`sdd doctor` 只检测和提示，不会自动改变 Spec 状态；`merge` 仍然是人工 Gate。
 
 ---
 
