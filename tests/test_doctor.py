@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from sdd.agents import BEGIN_MARKER, END_MARKER
 from sdd.doctor import run_doctor
@@ -74,11 +75,26 @@ class DoctorTest(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def write_spec(self, spec_id, state="PR_READY", pr_url=None):
+        directory = self.root / "docs" / "specs" / spec_id
+        directory.mkdir(parents=True, exist_ok=True)
+        payload = {"spec_id": spec_id, "state": state}
+        if pr_url is not None:
+            payload["pr_url"] = pr_url
+        (directory / "state.json").write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
     def check(self, check_id):
         return next(
             item for item in run_doctor(self.root)["checks"]
             if item["id"] == check_id
         )
+
+    def doctor_with_pr(self, pr):
+        with mock.patch("sdd.doctor._gh_pr_view", return_value=pr):
+            return run_doctor(self.root)
 
     def run_cli(self):
         return subprocess.run(
@@ -174,6 +190,112 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(check["status"], "warning")
         self.assertIn("兜底", check["message"])
         self.assertTrue(run_doctor(self.root)["ok"])
+
+    def test_stale_spec_merged_pr_is_an_error_with_commands(self):
+        self.write_spec(
+            "SPEC-REQ-901",
+            pr_url="https://github.com/RyanBrainNew/sdd-kit/pull/901",
+        )
+        payload = self.doctor_with_pr(
+            ({"state": "MERGED", "mergedAt": "2026-12-06T01:00:00Z"}, "")
+        )
+        self.assertFalse(payload["ok"])
+        check = next(
+            item for item in payload["checks"]
+            if item["id"] == "stale-specs"
+        )
+        self.assertEqual(check["status"], "error")
+        self.assertIn("SPEC-REQ-901", check["message"])
+        self.assertIn(
+            "python -m sdd merge --spec SPEC-REQ-901 --request",
+            check["message"],
+        )
+        self.assertIn(
+            "python -m sdd merge --spec SPEC-REQ-901 --confirm <code>",
+            check["message"],
+        )
+        self.assertIn(
+            "python -m sdd merge --spec SPEC-REQ-901 --human",
+            check["message"],
+        )
+        self.assertIn('--evidence "PR merged"', check["message"])
+
+    def test_stale_spec_open_pr_is_ok(self):
+        self.write_spec(
+            "SPEC-REQ-902",
+            pr_url="https://github.com/RyanBrainNew/sdd-kit/pull/902",
+        )
+        payload = self.doctor_with_pr(({"state": "OPEN", "mergedAt": None}, ""))
+        self.assertTrue(payload["ok"])
+        check = next(
+            item for item in payload["checks"]
+            if item["id"] == "stale-specs"
+        )
+        self.assertEqual(check["status"], "ok")
+
+    def test_stale_spec_without_pr_url_warns(self):
+        self.write_spec("SPEC-REQ-903")
+        with mock.patch("sdd.doctor._gh_pr_view") as gh:
+            payload = run_doctor(self.root)
+        gh.assert_not_called()
+        self.assertTrue(payload["ok"])
+        check = next(
+            item for item in payload["checks"]
+            if item["id"] == "stale-specs"
+        )
+        self.assertEqual(check["status"], "warning")
+        self.assertIn("没有 pr_url", check["message"])
+
+    def test_stale_spec_gh_missing_warns_without_error(self):
+        self.write_spec(
+            "SPEC-REQ-904",
+            pr_url="https://github.com/RyanBrainNew/sdd-kit/pull/904",
+        )
+        real_run = subprocess.run
+
+        def fake_run(command, *args, **kwargs):
+            if command and command[0] == "gh":
+                raise FileNotFoundError("gh")
+            return real_run(command, *args, **kwargs)
+
+        with mock.patch("sdd.doctor.subprocess.run", side_effect=fake_run):
+            payload = run_doctor(self.root)
+        self.assertTrue(payload["ok"])
+        check = next(
+            item for item in payload["checks"]
+            if item["id"] == "stale-specs"
+        )
+        self.assertEqual(check["status"], "warning")
+        self.assertIn("无法验证 PR 状态", check["message"])
+        self.assertIn("gh 不可用", check["message"])
+
+    def test_stale_spec_gh_failure_warns_without_error(self):
+        self.write_spec(
+            "SPEC-REQ-905",
+            pr_url="https://github.com/RyanBrainNew/sdd-kit/pull/905",
+        )
+        real_run = subprocess.run
+
+        def fake_run(command, *args, **kwargs):
+            if command and command[0] == "gh":
+                return subprocess.CompletedProcess(
+                    command,
+                    1,
+                    stdout="",
+                    stderr="authentication required",
+                )
+            return real_run(command, *args, **kwargs)
+
+        with mock.patch("sdd.doctor.subprocess.run", side_effect=fake_run):
+            payload = run_doctor(self.root)
+        self.assertTrue(payload["ok"])
+        check = next(
+            item for item in payload["checks"]
+            if item["id"] == "stale-specs"
+        )
+        self.assertEqual(check["status"], "warning")
+        self.assertIn("无法验证 PR 状态", check["message"])
+        self.assertIn("gh 调用失败", check["message"])
 
 
 if __name__ == "__main__":

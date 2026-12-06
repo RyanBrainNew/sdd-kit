@@ -107,6 +107,11 @@ pre-commit、pre-push 与 CI 都会用 `G1-09` 阻断代码提交。纯文档/�
 `python -m sdd trace --test/--ac/--commit ... --json`；trace 不修改
 state、events、change-set 或任何文件。
 
+如果缺失 commit 的 Spec 仍是 `PR_READY` 且 `state.json` 记录了 `pr_url`，
+`--check-git` 的错误会追加一行提示：先用 `python -m sdd doctor` 查看
+`stale-specs`（会调用 `gh pr view <url> --json state,mergedAt`），确认 PR
+已合并后再按人工 Gate 补 `sdd merge`。检查只提示，不自动改变 Spec 状态。
+
 测试用 `@ac("AC-...")` 标记覆盖，`check` / `trace` 通过 AST 识别装饰器，
 不 import 或执行测试模块。旧 docstring / `#` 注释 AC 字面量在过渡期仍计入
 覆盖并输出 `legacy` warning；新测试必须使用装饰器。

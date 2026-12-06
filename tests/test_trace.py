@@ -170,6 +170,51 @@ class CommitAuditTests(GitFlowBase):
         errors = engine.check_git(self.root, SPEC_ID, "IMPLEMENTING")
         self.assertEqual(errors, [])
 
+    def test_missing_spec_commit_hints_stale_pr(self):
+        self.commit(
+            "%srdcloud-553377 docs(spec): unrelated",
+            ["Spec-Id: SPEC-OTHER-999"],
+        )
+        state_path = self.root / "docs" / "specs" / SPEC_ID / "state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["state"] = "PR_READY"
+        state["pr_url"] = "https://github.com/RyanBrainNew/sdd-kit/pull/88"
+        state_path.write_text(
+            json.dumps(state, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        errors = engine.check_git(self.root, SPEC_ID, "PR_READY")
+        joined = "\n".join(errors)
+        self.assertIn("merge-base", joined)
+        self.assertIn(
+            f"python -m sdd merge --spec {SPEC_ID} --request",
+            joined,
+        )
+        self.assertIn(
+            f"python -m sdd merge --spec {SPEC_ID} --human",
+            joined,
+        )
+        self.assertIn("python -m sdd doctor", joined)
+
+    def test_missing_spec_commit_without_pr_url_has_no_hint(self):
+        self.commit(
+            "%srdcloud-553377 docs(spec): unrelated",
+            ["Spec-Id: SPEC-OTHER-999"],
+        )
+        state_path = self.root / "docs" / "specs" / SPEC_ID / "state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["state"] = "PR_READY"
+        state["pr_url"] = None
+        state_path.write_text(
+            json.dumps(state, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        errors = engine.check_git(self.root, SPEC_ID, "PR_READY")
+        joined = "\n".join(errors)
+        self.assertIn("merge-base", joined)
+        self.assertNotIn("sdd merge", joined)
+        self.assertNotIn("sdd doctor", joined)
+
 
 class TraceTests(GitFlowBase):
     def setUp(self):
