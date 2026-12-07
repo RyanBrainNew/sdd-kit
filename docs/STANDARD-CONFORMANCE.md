@@ -156,3 +156,63 @@ SDD 阶段。
    也不虚构额外 hook；本版本只补 `pre-push` 与拦截日志。
 3. bandit 的 B404 / B603 豁免仅覆盖状态机中固定的 git 子进程调用，理由写在
    `bandit.yaml` 注释；若新增豁免，必须同时写明理由和影响范围。
+
+## 8. 附件 17 维度一 P-02：Gate 1 / Gate 4 对照
+
+> 原文位置：附件 17 第 42 页，维度一 P-02。
+>
+> 判据原文：
+>
+> > 门禁执行：Gate 1、Gate4 均有通过记录，不通过有阻断或例外审批留痕
+>
+> 证据材料要求：评审系统/流水线日志。
+
+附件 17 第 42 页只给出上述判据和证据材料要求，没有展开 Gate 1 / Gate 4 的定义；
+本地材料中也没有找到可引用的定义。下面的对应关系是**推定映射，
+待《SDD 开发规范》原文核对；如定义不同只改本表，不改代码**。G0–G5 的检查项、
+人工检查点和阶段规则见 [§2](#2-p0p5-官方阶段映射) 与
+[§3](#3-g0g5-官方门禁映射)，本节不复制状态机规则。
+
+**推定映射，待《SDD 开发规范》原文核对；如定义不同只改本表，不改代码。**
+
+| 集团 Gate（推定） | P-02 要求 | 推定含义 | 对应内部 | 触发/出口状态 | 证据路径（示例 `SPEC-REQ-011`） |
+|---|---|---|---|---|---|
+| Gate 1 | 通过记录；不通过留痕 | 需求 + 规格评审（P0/P1 出口） | G0 + G1 | `SPEC_READY`；G0 人工确认 + G1 自动校验 | `sdd/reports/SPEC-REQ-011/gate0-report.md`、`sdd/reports/SPEC-REQ-011/gate1-report.md`；`docs/specs/SPEC-REQ-011/state.json` 的 `approvals`；`docs/specs/SPEC-REQ-011/events.jsonl` 的 `gate_result` |
+| Gate 2 | P-02 未点名（待原文确认） | 方案评审（P2 出口） | G2 | `DESIGN_READY`；`l2-standard` 默认自动，风险或 `l2-strict` 时人工 | `sdd/reports/SPEC-REQ-011/gate2-report.md`、`docs/specs/SPEC-REQ-011/design.md` |
+| Gate 3 | P-02 未点名（待原文确认） | 任务拆解（P3 出口） | G3 | `TASKS_READY` | `sdd/reports/SPEC-REQ-011/gate3-report.md`、`docs/specs/SPEC-REQ-011/tasks.md` |
+| Gate 4 | 通过记录；不通过留痕 | 验证 + 交付确认（P4/P5 出口） | G4 + G5 + `merge` 人工确认 | `VERIFYING` → `PR_READY` → `MERGED`；G4 在进入 `VERIFYING` 时执行，G5 在 `PR_READY` 执行，`merge` 确认后进入 `MERGED` | `sdd/reports/SPEC-REQ-011/gate4-report.md`、`sdd/reports/SPEC-REQ-011/gate5-report.md`；`docs/specs/SPEC-REQ-011/verification-evidence.jsonl`；`docs/specs/SPEC-REQ-011/state.json` 的 `approvals`（`confirm_delivery`）；`docs/specs/SPEC-REQ-011/PR_BODY.md` |
+
+**推定映射，待《SDD 开发规范》原文核对；如定义不同只改本表，不改代码。**
+
+说明：
+
+1. P-02 的“通过记录”在 `sdd-kit` 中对应 Gate 报告和 `gate_result` 事件：
+   Gate 1 看 G0/G1，Gate 4 看 G4/G5 以及 `merge` 的交付确认。
+   `docs/specs/SPEC-REQ-011/gates.md` 是同一 Spec 的 Gate 简明记录表，
+   `events.jsonl` 是带哈希链的审计源。
+2. “不通过有阻断或例外审批留痕”对应两类记录：required 检查失败产生的
+   `BLOCK`/`FAILED` 和 `events.jsonl` 的 `check_failed`；人工豁免产生的
+   `WAIVED`、`state.json.waivers` 和 `events.jsonl` 的 `waiver_created`。
+   示例 `SPEC-REQ-011` 的 G5 先 FAILED 后 PASS，演示了阻断/重试留痕；
+   该示例没有发生豁免。豁免只适用于可豁免的非红线 required 检查，并绑定
+   Gate 产物哈希。
+3. 检查 ID 以 `sdd/reports/SPEC-REQ-011/gateN-report.md` 为准，例如
+   `G0-01`、`G1-01`、`G4-05`、`G5-03`；工作流 JSON 只选择 Gate 和可选的
+   `gate_checks` 子集，不重新定义检查。`l2-refactor` 等预设可以用
+   `gate_checks` 选择子集，因此不同 Spec 的 ID 集合可能不同。
+4. P-02 的“评审系统/流水线日志”在本仓库的等价证据是
+   `state.json.approvals` 和 PR 评审记录、`.github/workflows/tests.yml`
+   的 CI 运行记录，以及 `verification-evidence.jsonl` 中的真实命令、退出码
+   和产物哈希。公司评审系统如有独立记录，以系统记录为准。
+
+### 8.1 评审抽检命令
+
+在仓库根目录执行以下 PowerShell 命令，直接列出示例 Spec 的 Gate 记录：
+
+```powershell
+python -m sdd events --spec SPEC-REQ-011 --json | ConvertFrom-Json | ForEach-Object { $_.events } | Where-Object event -eq gate_result | Select-Object seq,at,gate,state,mode,status | Format-Table -AutoSize
+```
+
+报告文件固定在 `sdd/reports/SPEC-REQ-011/gate0-report.md` 到
+`sdd/reports/SPEC-REQ-011/gate5-report.md`；逐项检查 ID 和
+PASS/BLOCK/WAIVED 结果看这些报告。
