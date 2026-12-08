@@ -2,7 +2,17 @@
 param(
     [string]$Repo = "RyanBrainNew/sdd-kit",
     [string]$Ref = "latest",
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "sdd-kit"),
+    [string]$InstallDir = (
+        Join-Path $(
+            if ($env:LOCALAPPDATA) {
+                $env:LOCALAPPDATA
+            } elseif ($HOME) {
+                $HOME
+            } else {
+                [IO.Path]::GetTempPath()
+            }
+        ) "sdd-kit"
+    ),
     [string]$SourcePath,
     [switch]$NoPath,
     [switch]$Force,
