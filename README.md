@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.15.2-5ee7a8)
+![version](https://img.shields.io/badge/version-0.15.3-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -46,7 +46,7 @@ irm https://raw.githubusercontent.com/RyanBrainNew/sdd-kit/main/install.ps1 | ie
 cd <你的仓库>
 sdd init
 ```
-下载默认 60 秒总超时，超时或连接失败会有限重试并输出 URL、耗时和错误类型；超时不会回退到 `main`。可用 `-TimeoutSec` 或 `SDD_DOWNLOAD_TIMEOUT` 调整超时；失败时按提示检查代理/网络，或下载 zip 后用 `-SourcePath <解压目录>` 离线安装。`sdd init` 会自动探测测试命令（含 `app/` 等任意深度 `package.json`，按 test → typecheck → lint → build 兜底）；探测到就写进 `sdd/config.json`，可用 `--test-command` 覆盖。
+下载通过 `curl` / `curl.exe` 的 `--max-time` 做硬截止，覆盖响应头和响应体；默认 60 秒总预算，超时或连接失败会有限重试并输出 URL、耗时和错误类型，超时不会回退到 `main`。可用 `-TimeoutSec` 或 `SDD_DOWNLOAD_TIMEOUT` 调整；失败时按提示检查代理/网络，或下载 zip 后用 `-SourcePath <解压目录>` 离线安装。`sdd init` 会自动探测测试命令（含 `app/` 等任意深度 `package.json`，按 test → typecheck → lint → build 兜底）；探测到就写进 `sdd/config.json`，可用 `--test-command` 覆盖。
 
 ### ② 对 Agent 说一句话
 > 用 sdd 开始做订单导出功能
@@ -210,8 +210,8 @@ Agent 每次读取 `next.action`、`next.submit_with` 和 `next.human_checkpoint
 
 升级会覆盖 `.githooks/` 和核心文件，先提交或 stash 当前改动；回滚用 `git restore sdd .githooks AGENTS.md .gitignore docs/prd-index.md`，或 revert 升级提交后重跑 `sdd manifest --write`。推广步骤见 [ADOPTION.md](ADOPTION.md)。
 
-## 当前版本 0.15.2
-0.15.2 修复 Windows 安装器默认下载路径在弱网下无限挂起：所有 HTTP 下载带 60 秒总超时和有限重试，失败时输出 URL、耗时、错误类型以及 `-SourcePath` / 代理网络提示，并清理临时文件；超时不会回退到 `main`。可用 `-TimeoutSec` / `SDD_DOWNLOAD_TIMEOUT` 和 `-MaxAttempts` / `SDD_DOWNLOAD_ATTEMPTS` 覆盖默认值。
+## 当前版本 0.15.3
+0.15.3 修复 Windows PowerShell 5.1 的 `-TimeoutSec` 只覆盖响应头、慢速响应体仍会挂起的问题：下载改用 `curl` 的 `--max-time` 强制总预算，并补充慢速 body 回归测试。0.15.2 修复 Windows 安装器默认下载路径在弱网下无限挂起：所有 HTTP 下载带 60 秒总超时和有限重试，失败时输出 URL、耗时、错误类型以及 `-SourcePath` / 代理网络提示，并清理临时文件；超时不会回退到 `main`。可用 `-TimeoutSec` / `SDD_DOWNLOAD_TIMEOUT` 和 `-MaxAttempts` / `SDD_DOWNLOAD_ATTEMPTS` 覆盖默认值。
 0.15.1 新增 `sdd doctor` 的 `stale-specs` 检查：对 `PR_READY` 且记录了 `pr_url` 的 Spec 用 `gh` 核对 PR；已合并却未回写的给出对话口令与 `--human` 两种补签命令，`gh` 不可用/未登录/网络失败只降级 warning，不误报 error。`check --check-git` 的“没有 Spec-Id commit”报错也会提示先确认该 Spec 的 PR 是否已合并。0.15.0 新增 `approve` / `merge` 一次性口令：Agent 在人工 Gate 展示范围摘要、口令和有效期，人在对话里回复口令即可完成确认；口令绑定当前 `spec.md` / `PR_BODY.md` 摘要，默认 30 分钟、单次有效，过期、重复、错 Spec/Gate 或摘要变化都会拒绝，旧 `--human` 路径保留。0.14.8 修复 CI 浅克隆导致 Spec PR 在 `PR_READY` 必红：test job 检出完整历史以计算 merge-base，缺基线错误补充 `fetch-depth: 0` 提示，`--check-git` 的校验强度不变。0.14.7 新增 `sdd upgrade`：一次性升级 0.11.x/0.12.x 初始化的仓库，比较版本后覆盖核心与 hooks、补齐 config、重排 AGENTS 托管块并刷新 agent 入口，支持 `--dry-run`、同版本幂等和高版本拒绝。0.14.6 新增 `sdd init --agents`：无 agent 目录的仓库也能显式安装 skill 与 `/sdd` 入口；未传时按 `CODEX_THREAD_ID`、Claude Code、Cursor 环境变量探测，仍无命中则明确提示“未检测到 agent 目录，未安装 /sdd”并给出补装命令。0.14.5 修复安装版入口被仓库旧 `sdd/` 遮蔽：Windows、PowerShell 与 POSIX shim 统一通过 `sdd/launcher.py` 隔离 CWD、优先运行安装版，并在仓库 `sdd/VERSION` 不一致时向 stderr 输出一行升级提示；`sdd doctor` 同时报告实际运行版本与来源。0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。
 
 | 状态 | 内容 |
@@ -314,6 +314,6 @@ Copyright 2026 RyanBrainNew
 ---
 <div align="center">
 
-**SDD Kit 0.15.2** · 把 SDD 装进仓库
+**SDD Kit 0.15.3** · 把 SDD 装进仓库
 
 </div>
