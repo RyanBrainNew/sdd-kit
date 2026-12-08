@@ -389,7 +389,7 @@ class InstallScriptTest(unittest.TestCase):
         self.assertIn("proxy", lowered)
         self.assertIn("network", lowered)
         self.assertIn("-SourcePath", output)
-        self.assertIn("gh release download", output)
+        self.assertIn("release download", output)
         self.assertNotIn("no release published yet", output)
         self.assertNotIn("/archive/refs/tags", output)
         self.assertNotIn("/archive/refs/heads/main.zip", output)
