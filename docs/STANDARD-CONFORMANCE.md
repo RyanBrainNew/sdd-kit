@@ -216,3 +216,14 @@ python -m sdd events --spec SPEC-REQ-011 --json | ConvertFrom-Json | ForEach-Obj
 报告文件固定在 `sdd/reports/SPEC-REQ-011/gate0-report.md` 到
 `sdd/reports/SPEC-REQ-011/gate5-report.md`；逐项检查 ID 和
 PASS/BLOCK/WAIVED 结果看这些报告。
+
+## 9. 附件 17 维度二：提交与 Spec 联动（T-01/T-04）
+
+本节只记录本版本已落地的两项，未实现的语义判断不在此表冒充“已自动”。
+
+| 附件 17 条目 | sdd-kit 实现 | 证据位置 | 状态 |
+|---|---|---|---|
+| T-01 代码提交 100% 关联 Task | `audit_commit` 用 `git diff-tree --no-commit-id --name-only -r <sha>` 读取实际改动文件，`is_code_path(..., include_tests=True)` 命中即按代码提交要求唯一 `Task-Id`；`commit-msg` hook 用 `git diff --cached --name-only` 判断暂存区。`docs` 类型仍禁止 `Task-Id`，纯文档改动不要求。`refactor` / `test` / `build` / `ci` 改到代码文件时同样拦截。 | `sdd/scripts/sdd.py` 的 `commit_changed_paths`、`commit_touches_code`、`audit_commit`、`hook_commit_msg`；`python -m unittest tests.test_trace.CommitAuditTests -v`（`test_refactor_code_commit_without_task_id_blocks`、`test_refactor_docs_only_commit_does_not_require_task_id`、`test_test_type_commit_changing_tests_requires_task_id`、`test_commit_msg_hook_checks_staged_code_paths`） | 已自动 |
+| T-04 行为变更同 MR 更新 Spec | `check --stage ci --check-git` 在 `PR_READY` 时比较 merge-base 之后的改动：有代码文件改动、但 `docs/specs/<spec>/` 下没有 Spec 工件改动，且没有 `docs-only` change-set 记录时，报 T-04 并给出“补 Spec 工件”和 `python -m sdd change --spec <id> --reason "..." --docs-only` 两条闭环命令。 | `sdd/scripts/sdd.py` 的 `spec_change_errors`、`spec_artifacts_changed`、`changed_paths_since`；`python -m unittest tests.test_trace.SpecChangeComplianceTests -v`（`test_code_and_spec_change_passes`、`test_code_change_with_docs_only_declaration_passes`、`test_code_change_without_spec_change_reports_t04`） | 部分实现 |
+
+说明：T-04 只校验 Spec 工件是否有改动或已登记无行为变更声明，不判断 Spec 文本与代码改动是否语义一致；后者仍由 Review 和人工合并判断。
