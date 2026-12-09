@@ -26,7 +26,7 @@
           <circle cx="22" cy="24" r="2" fill="currentColor"/>
         </svg>
         <span class="brand-name">SDD Kit</span>
-        <span class="brand-version">0.15.5</span>
+        <span class="brand-version">0.15.6</span>
       </a>
 
       <nav class="nav-links" id="nav-links" aria-label="主导航">
@@ -249,7 +249,7 @@ sdd init</code></pre>
           </article>
         </div>
         <p class="micro">可选参数与平台批量接入见 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/sdd/README.md">sdd/README.md</a> 与 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/ADOPTION.md">ADOPTION.md</a>。Agent 与 CI 仍会运行 <code>python -m sdd verify-core</code>、<code>python -m sdd verify-agent</code> 和 <code>sdd check --all --stage ci</code>。</p>
-        <a class="section-next" href="#roadmap">06 / 现状：0.15.5 已闭环 <span>→</span></a>
+        <a class="section-next" href="#roadmap">06 / 现状：0.15.6 已闭环 <span>→</span></a>
       </div>
     </section>
 
@@ -257,13 +257,13 @@ sdd init</code></pre>
       <div class="container">
         <div class="section-head">
           <p class="section-no">06 / 现状</p>
-          <h2 id="roadmap-title">0.15.5，阶段化提交与证据入库更顺。</h2>
-          <p class="section-lead">bootstrap 首提交不再被 Spec-Id 卡住，Spec 单文件提交不强制 design/tasks 同时暂存，Tasks 阶段允许计划中的测试；<code>submit</code> / <code>verify</code> / <code>complete</code> 后直接打印需要 <code>git add</code> 的证据路径。慢速 body 硬截止、流程、运行视图与仓库探索继续保留。</p>
+          <h2 id="roadmap-title">0.15.6，FEAT 链接片段必须精确匹配。</h2>
+          <p class="section-lead">PRD 追溯索引里的 <code>#FEAT-xxx</code> 必须与同一行 FEAT 列完全相等；多个片段、渲染锚点、大小写或后缀不一致都会阻断并指出行号与原文。仓内模式还要求 <code>docs/prd.md</code> 能解析到对应 FEAT 标题。0.15.5 的 bootstrap 首提交放行、Spec 单文件提交、<code>git add</code> 证据提示与 <code>state.json</code>/<code>workflow.json</code> 入库继续保留；0.15.4 的文件级代码提交判定、CI <code>T-04</code> 校验与安装器 <code>curl --max-time</code> 慢速 body 硬截止也继续保留。</p>
         </div>
         <div class="status-strip">
           <div class="status-item">
-            <span class="status-label">0.15.5 · 已交付</span>
-            <p class="status-text">bootstrap 首提交放行 · Spec 单文件提交 · Tasks 计划测试 · G4/verify 测试定义校验 · <code>git add</code> 证据提示 · <code>state.json</code>/<code>workflow.json</code> 入库 · 文件级代码提交判定 · CI Spec 联动检查 <code>T-04</code> · 慢速 body 硬截止 <code>curl --max-time</code> · 对话内一次性口令确认 <code>approve --request/--confirm</code> · 多仓 M-01 · 接入体检 <code>sdd doctor</code></p>
+            <span class="status-label">0.15.6 · 已交付</span>
+            <p class="status-text">链接片段精确匹配 <code>#FEAT-xxx</code> · FEAT 列一致性 · 多片段与渲染锚点阻断 · 行号与原文报错 · 仓内模式 PRD 锚点解析 · bootstrap 首提交放行 · Spec 单文件提交 · Tasks 计划测试 · G4/verify 测试定义校验 · <code>git add</code> 证据提示 · <code>state.json</code>/<code>workflow.json</code> 入库 · 文件级代码提交判定 · CI Spec 联动检查 <code>T-04</code> · 慢速 body 硬截止 <code>curl --max-time</code> · 对话内一次性口令确认 <code>approve --request/--confirm</code> · 多仓 M-01 · 接入体检 <code>sdd doctor</code></p>
           </div>
           <div class="status-item">
             <span class="status-label">0.9.9 · 已交付</span>
@@ -353,7 +353,7 @@ sdd init</code></pre>
           <span class="brand-name">SDD Kit</span>
         </a>
         <p>把 SDD 装进仓库，让 Agent 按同一套规则交付。</p>
-        <p class="footer-fine">0.15.5 · Apache-2.0 · © 2026 SDD Kit</p>
+        <p class="footer-fine">0.15.6 · Apache-2.0 · © 2026 SDD Kit</p>
       </div>
       <nav class="footer-links" aria-label="文档链接">
         <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/README.md">README</a>
