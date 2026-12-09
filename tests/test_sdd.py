@@ -2504,6 +2504,30 @@ class EvidenceTests(SddFlowBase):
             [],
         )
 
+    @ac("AC-005-2")
+    def test_verify_autofills_verification_for_complete(self):
+        self.new_spec()
+        self.approve_valid_spec()
+        self.complete_design()
+        self.complete_tasks()
+        self.run_sdd("complete", "--spec", SPEC_ID, "--evidence", "开始实现")
+        self.finish_implementation()
+        self.set_config(
+            test_commands=["python -m unittest tests.test_status"]
+        )
+
+        self.run_sdd("verify", "--spec", SPEC_ID)
+        text = (
+            self.root / "docs/specs/SPEC-ORDER-001/verification.md"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("TODO", text)
+        self.assertIn("| AC-001-1 |", text)
+        gate5 = engine.section_body(text, ("Gate 5 结论", "Gate 5 Result"))
+        self.assertIn("PASS", gate5)
+
+        self.run_sdd("complete", "--spec", SPEC_ID, "--evidence", "验证完成")
+        self.assertEqual(self.state()["state"], "PR_READY")
+
     def set_config(self, **values):
         path = self.root / "sdd" / "config.json"
         config = json.loads(path.read_text(encoding="utf-8"))
@@ -3440,20 +3464,23 @@ class ReportEvidenceTest(unittest.TestCase):
         spec_id="SPEC-ORDER-001",
         title="订单取消",
         second_ac=True,
+        out_of_scope=True,
     ):
         directory = self.spec_dir(spec_id)
         directory.mkdir(parents=True, exist_ok=True)
         acs = "- AC-001-1：给定待支付订单，取消后状态变为已取消。\n"
         if second_ac:
             acs += "- AC-002-1：已支付订单取消时返回业务错误。\n"
+        scope = "- In-Scope：支持取消待支付订单。\n"
+        if out_of_scope:
+            scope += "- Out-of-Scope：不处理已支付订单退款。\n"
         self.write(
             f"docs/specs/{spec_id}/spec.md",
             f"""# {title}规格说明书
 
 ## 2. 范围声明
 
-- In-Scope：支持取消待支付订单。
-- Out-of-Scope：不处理已支付订单退款。
+{scope}
 
 ## 4. 功能需求与验收条件
 
@@ -3571,6 +3598,63 @@ class OrderTest(unittest.TestCase):
         self.assertIn("python -m unittest tests.test_order", body)
         self.assertIn("verification-evidence.jsonl", body)
         self.assertEqual(engine.check_pr_body(body, "SPEC-ORDER-001"), [])
+
+    def test_report_lists_inline_out_of_scope(self):
+        directory = self.write_spec()
+        state = {
+            "spec_id": "SPEC-ORDER-001",
+            "title": "订单取消",
+            "work_item": "srdcloud-553377",
+            "issue": "https://example.invalid/item/553377",
+        }
+        body = engine.write_report(
+            self.root, directory, state, self.config
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("不处理已支付订单退款", body)
+        self.assertNotIn("未声明 Out-of-Scope", body)
+
+    def test_report_lists_block_out_of_scope(self):
+        directory = self.write_spec()
+        spec_path = directory / "spec.md"
+        text = spec_path.read_text(encoding="utf-8")
+        spec_path.write_text(
+            text.replace(
+                "- Out-of-Scope：不处理已支付订单退款。",
+                "- Out-of-Scope：\n  - 不处理已支付订单退款。",
+            ),
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            engine.spec_scope_errors(spec_path.read_text(encoding="utf-8")),
+            [],
+        )
+        state = {
+            "spec_id": "SPEC-ORDER-001",
+            "title": "订单取消",
+            "work_item": "srdcloud-553377",
+            "issue": "https://example.invalid/item/553377",
+        }
+        body = engine.write_report(
+            self.root, directory, state, self.config
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("不处理已支付订单退款", body)
+        self.assertNotIn("未声明 Out-of-Scope", body)
+
+    def test_report_marks_missing_out_of_scope(self):
+        directory = self.write_spec(out_of_scope=False)
+        state = {
+            "spec_id": "SPEC-ORDER-001",
+            "title": "订单取消",
+            "work_item": "srdcloud-553377",
+            "issue": "https://example.invalid/item/553377",
+        }
+        body = engine.write_report(
+            self.root, directory, state, self.config
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("未声明 Out-of-Scope", body)
 
     def test_report_marks_missing_verification_as_insufficient(self):
         directory = self.write_spec(second_ac=False)
