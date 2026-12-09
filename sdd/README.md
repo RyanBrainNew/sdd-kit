@@ -117,6 +117,29 @@ DRAFT
 | `MERGED` | 创建并登记 PR | `pr --url ...`，由管理员审核合并 |
 | `BLOCKED` | 等人回答 | 人 `unblock --human` |
 
+### 4.1 最小提交序列
+
+`submit` / `submit-task` / `verify` / `complete` 会写 Spec 工件、`state.json`、
+`events.jsonl` 和 `sdd/reports/<Spec>/gate*-report.md`。命令结束时会返回
+`git_add` 与 `git_add_command`，照提示暂存即可；不要把 `.sdd/runtime/` 加入 Git。
+
+```powershell
+# 1. init 后首笔提交：仓库还没有 Spec，允许不带 Spec-Id
+git add .gitignore .githooks docs sdd AGENTS.md
+git commit -m "chore(sdd): bootstrap"
+
+# 2. Spec 阶段：只提交 spec.md 与状态快照，不要求 design/tasks 同时暂存
+git add docs/specs/SPEC-ORDER-001/spec.md docs/specs/SPEC-ORDER-001/state.json docs/prd-index.md
+git commit -m "%srdcloud-553377 docs(spec): 订单取消" -m "Spec-Id: SPEC-ORDER-001"
+
+# 3. 每个阶段命令结束后，按 git_add 提示暂存全部证据
+git add <命令打印的路径>
+git commit -m "feat(order): 取消未支付订单" -m "Spec-Id: SPEC-ORDER-001" -m "Task-Id: T-001"
+```
+
+`docs/specs/**/state.json` 与 `workflow.json` 会被 `.gitignore` 白名单显式保留，
+评审 clone 后能看到状态机快照；`.sdd/runtime/` 仍然不入库。
+
 ## 5. 常用命令
 
 ```powershell

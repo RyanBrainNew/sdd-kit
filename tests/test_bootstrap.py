@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -101,6 +102,56 @@ class BootstrapTest(unittest.TestCase):
             self.assertIn("<!-- SDD:MANAGED:START -->", merged)
             self.assertIn("python -m sdd resume --json", merged)
             self.assertFalse((target / "AGENTS.sdd.md").exists())
+
+    def test_gitignore_whitelists_spec_state_and_workflow(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp)
+            (target / ".gitignore").write_text(
+                "docs/specs/**/state.json\n"
+                "docs/specs/**/workflow.json\n"
+                ".sdd/runtime/\n",
+                encoding="utf-8",
+            )
+            code = bootstrap.main(
+                [
+                    "--target",
+                    str(target),
+                    "--project",
+                    "demo-service",
+                    "--no-hooks",
+                ]
+            )
+            self.assertEqual(code, 0)
+            spec_dir = target / "docs" / "specs" / "SPEC-DEMO-001"
+            spec_dir.mkdir(parents=True)
+            state = spec_dir / "state.json"
+            workflow = spec_dir / "workflow.json"
+            state.write_text("{}\n", encoding="utf-8")
+            workflow.write_text("{}\n", encoding="utf-8")
+            runtime = target / ".sdd" / "runtime" / "session.json"
+            runtime.parent.mkdir(parents=True)
+            runtime.write_text("{}\n", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "-q"], cwd=target, check=True
+            )
+            for relative in (
+                "docs/specs/SPEC-DEMO-001/state.json",
+                "docs/specs/SPEC-DEMO-001/workflow.json",
+            ):
+                ignored = subprocess.run(
+                    ["git", "check-ignore", "-q", relative],
+                    cwd=target,
+                )
+                self.assertNotEqual(
+                    ignored.returncode,
+                    0,
+                    f"{relative} must be tracked",
+                )
+            ignored_runtime = subprocess.run(
+                ["git", "check-ignore", "-q", ".sdd/runtime/session.json"],
+                cwd=target,
+            )
+            self.assertEqual(ignored_runtime.returncode, 0)
 
     def test_bootstrap_is_idempotent_for_agents_block_and_manifest(self):
         with tempfile.TemporaryDirectory() as temp:

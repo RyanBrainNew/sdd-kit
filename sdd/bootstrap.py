@@ -40,6 +40,8 @@ GITIGNORE_ENTRIES = (
     ".sdd/runtime/",
     ".sdd-allocations.json",
     ".sdd-allocations.lock",
+    "!docs/specs/**/state.json",
+    "!docs/specs/**/workflow.json",
 )
 
 NO_AGENT_WARNING = (
@@ -383,6 +385,19 @@ def init_repository(args: argparse.Namespace) -> dict[str, Any]:
             {"action": "write-manifest", "path": "sdd/manifest.json"}
         )
 
+    specs_dir = target / "docs" / "specs"
+    if apply and (
+        not specs_dir.is_dir()
+        or not any(
+            item.is_dir() and (item / "state.json").is_file()
+            for item in specs_dir.iterdir()
+        )
+    ):
+        payload["bootstrap_notice"] = (
+            "仓库还没有 Spec；首笔 bootstrap 提交允许不带 Spec-Id，"
+            "创建首个 Spec 后恢复 strict 校验。"
+        )
+
     _run_checks(target, args, apply, payload)
 
     payload["ok"] = not payload["errors"]
@@ -410,6 +425,8 @@ def render_payload(payload: dict[str, Any]) -> None:
             print(f"[sdd] {action.get('action')}: {action.get('path')}{suffix}")
         for item in payload.get("notices", []):
             print(f"[sdd] {item}")
+        if payload.get("bootstrap_notice"):
+            print(f"[sdd] {payload['bootstrap_notice']}")
         for item in payload.get("preserved", []):
             print(f"[sdd] kept existing {item}")
         for item in payload.get("warnings", []):

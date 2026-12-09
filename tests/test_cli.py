@@ -261,6 +261,14 @@ class CliTest(unittest.TestCase):
             "--file", str(self.root / "docs" / "specs" / spec / "design.md"),
         )
         self.assertEqual(design["next"]["action"], "write_tasks")
+        self.assertIn("git add", design["git_add_command"])
+        self.assertTrue(
+            any(
+                f"sdd/reports/{spec}/gate2-report.md" == path
+                for path in design["git_add"]
+            ),
+            design["git_add"],
+        )
 
         self.write_artifact(spec, "tasks.md", TASKS_TEXT)
         tasks = self.run_cli(
