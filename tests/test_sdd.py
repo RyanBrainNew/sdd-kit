@@ -2228,6 +2228,33 @@ class FeatTraceTests(SddFlowBase):
             self.root / "docs/specs/SPEC-ORDER-001/spec.md"
         ).read_text(encoding="utf-8")
 
+    def set_prd_link(self, link):
+        path = self.root / "docs" / "prd-index.md"
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(
+            "| https://example.invalid/item/553377 | current | FEAT-001 |",
+            text,
+        )
+        text = text.replace(
+            "| https://example.invalid/item/553377 | current | FEAT-001 |",
+            f"| {link} | current | FEAT-001 |",
+        )
+        path.write_text(text, encoding="utf-8")
+
+    def set_prd_source(self, source):
+        path = self.root / "docs" / "prd-index.md"
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("- source: workitem", f"- source: {source}")
+        path.write_text(text, encoding="utf-8")
+
+    def feat_errors(self, spec_text, config=None):
+        return engine.feat_identity_errors(
+            self.root,
+            config or self.config(),
+            self.state(),
+            spec_text,
+        )
+
     @ac("AC-002-1", "AC-002-2")
     def test_feat_metadata_must_match_index(self):
         spec_text = self.prepare_feat_spec()
@@ -2253,6 +2280,69 @@ class FeatTraceTests(SddFlowBase):
             self.root, self.config(), self.state(), missing
         )
         self.assertTrue(any("缺少有效 FEAT ID" in error for error in errors))
+
+    @ac("AC-002-1", "AC-002-2")
+    def test_link_fragment_must_equal_feat_column(self):
+        spec_text = self.prepare_feat_spec()
+        self.set_prd_link("docs/prd.md#FEAT-002")
+        errors = self.feat_errors(spec_text)
+        self.assertTrue(
+            any(
+                "片段" in error and "与 FEAT 列" in error and "不一致" in error
+                for error in errors
+            )
+        )
+        self.assertTrue(
+            any("第 " in error and "FEAT-002" in error for error in errors)
+        )
+        self.assertTrue(any("该行：" in error for error in errors))
+
+    @ac("AC-002-1", "AC-002-2")
+    def test_multiple_link_fragments_are_blocked(self):
+        spec_text = self.prepare_feat_spec()
+        self.set_prd_link("docs/prd.md#FEAT-001 与 docs/prd.md#FEAT-002")
+        errors = self.feat_errors(spec_text)
+        self.assertTrue(
+            any("多个不同的 FEAT 片段" in error for error in errors)
+        )
+
+    @ac("AC-002-1", "AC-002-2")
+    def test_render_anchor_is_blocked(self):
+        spec_text = self.prepare_feat_spec()
+        self.set_prd_link("docs/prd.md#feat-001-用户登录")
+        errors = self.feat_errors(spec_text)
+        self.assertTrue(any("不是精确 FEAT 锚点" in error for error in errors))
+        self.assertTrue(any("#FEAT-001" in error for error in errors))
+
+    @ac("AC-002-1", "AC-002-2")
+    def test_exact_link_fragment_passes(self):
+        spec_text = self.prepare_feat_spec()
+        self.set_prd_link("docs/prd.md#FEAT-001")
+        self.assertEqual(self.feat_errors(spec_text), [])
+
+    @ac("AC-002-1", "AC-002-2")
+    def test_row_without_link_fragment_still_passes(self):
+        spec_text = self.prepare_feat_spec()
+        self.set_prd_link("docs/prd.md")
+        self.assertEqual(self.feat_errors(spec_text), [])
+
+    @ac("AC-002-1", "AC-002-2")
+    def test_repo_mode_link_fragment_resolves_prd_heading(self):
+        spec_text = self.prepare_feat_spec()
+        self.set_prd_link("docs/prd.md#FEAT-001")
+        self.set_prd_source("repo")
+        config = self.config()
+        config["prd_mode"] = "repo"
+        self.write("docs/prd.md", "# 产品需求\n\n## FEAT-001 用户登录\n")
+        self.assertEqual(self.feat_errors(spec_text, config), [])
+        self.write("docs/prd.md", "# 产品需求\n\n## FEAT-002 其他功能\n")
+        errors = self.feat_errors(spec_text, config)
+        self.assertTrue(
+            any(
+                "docs/prd.md" in error and "FEAT-001" in error
+                for error in errors
+            )
+        )
 
     @ac("AC-002-3")
     def test_duplicate_feat_is_blocked(self):

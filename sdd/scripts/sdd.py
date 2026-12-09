@@ -99,7 +99,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.15.5"
+VERSION = "0.15.6"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
@@ -3668,10 +3668,12 @@ def prd_index_path(root: Path, config: dict[str, Any]) -> Path:
     return raw if raw.is_absolute() else root / raw
 
 
-def prd_index_rows(text: str) -> list[dict[str, str]]:
+def prd_index_row_records(
+    text: str,
+) -> list[tuple[int, str, dict[str, str]]]:
     header: Optional[list[str]] = None
-    rows: list[dict[str, str]] = []
-    for line in text.splitlines():
+    records: list[tuple[int, str, dict[str, str]]] = []
+    for line_no, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
         if re.match(r"^##\s*(FEAT\s*映射|FEAT\s*Mapping)\s*$", stripped, re.I):
             break
@@ -3688,8 +3690,12 @@ def prd_index_rows(text: str) -> list[dict[str, str]]:
             for index in range(min(len(header), len(cells)))
         }
         if any(row.values()):
-            rows.append(row)
-    return rows
+            records.append((line_no, stripped, row))
+    return records
+
+
+def prd_index_rows(text: str) -> list[dict[str, str]]:
+    return [row for _, _, row in prd_index_row_records(text)]
 
 
 def prd_index_source(text: str) -> str:
@@ -3901,6 +3907,88 @@ def is_legacy_feat_spec(state: dict[str, Any], spec_text: str) -> bool:
     return state.get("state") == "MERGED" and not feat_metadata(spec_text)
 
 
+FEAT_ANCHOR_RE = re.compile(
+    r"""#([Ff][Ee][Aa][Tt]-[^\s#|<>\[\]()"'`，。；、：,;/]*)"""
+)
+
+
+def feat_anchor_suggestion(fragment: str) -> str:
+    match = re.match(r"(?i)^FEAT-(\d{3})(?:[-_].*)?$", fragment)
+    if match:
+        return f"#FEAT-{match.group(1)}"
+    return "#FEAT-<3位编号>（例如 #FEAT-001）"
+
+
+def feat_anchor_resolves(prd_text: str, feat: str) -> bool:
+    explicit = re.search(
+        r"""<a\b[^>]*\b(?i:id|name)\s*=\s*["']"""
+        + re.escape(feat)
+        + r"""["']""",
+        prd_text,
+    )
+    if explicit:
+        return True
+    token = re.compile(rf"(?<![A-Za-z0-9]){re.escape(feat)}(?![0-9])")
+    for line in prd_text.splitlines():
+        heading = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if heading and token.search(heading.group(1)):
+            return True
+    return False
+
+
+def feat_link_fragment_errors(
+    root: Path,
+    config: dict[str, Any],
+    text: str,
+) -> list[str]:
+    errors: list[str] = []
+    repo_mode = (
+        str(config.get("prd_mode", "")).lower() == "repo"
+        or prd_index_source(text) == "repo"
+    )
+    prd_text = ""
+    if repo_mode:
+        prd_path = root / "docs" / "prd.md"
+        if prd_path.is_file():
+            prd_text = read_text(prd_path)
+    for line_no, raw_line, row in prd_index_row_records(text):
+        fragments = FEAT_ANCHOR_RE.findall(raw_line)
+        if not fragments:
+            continue
+        distinct = sorted(set(fragments))
+        if len(distinct) > 1:
+            pretty = "、".join("#" + item for item in distinct)
+            errors.append(
+                f"docs/prd-index.md 第 {line_no} 行出现多个不同的 FEAT 片段"
+                f"（{pretty}）；同一行只能有一个，且必须与 FEAT 列一致；"
+                f"该行：{raw_line}"
+            )
+            continue
+        fragment = distinct[0]
+        row_feat = row.get("feat", "")
+        if not re.fullmatch(r"FEAT-\d{3}", fragment):
+            errors.append(
+                f"docs/prd-index.md 第 {line_no} 行的链接片段 #{fragment} "
+                f"不是精确 FEAT 锚点；应写 {feat_anchor_suggestion(fragment)}"
+                f"（与 FEAT 编号列精确匹配，不要用渲染锚点）；该行：{raw_line}"
+            )
+            continue
+        if row_feat != fragment:
+            errors.append(
+                f"docs/prd-index.md 第 {line_no} 行片段与 FEAT 列不一致："
+                f"链接片段 #{fragment}，FEAT 列 {row_feat or '(空)'}；"
+                f"该行：{raw_line}"
+            )
+            continue
+        if repo_mode and prd_text and not feat_anchor_resolves(prd_text, fragment):
+            errors.append(
+                f"docs/prd-index.md 第 {line_no} 行的链接片段 #{fragment} "
+                f"在 docs/prd.md 中找不到对应的 FEAT 标题或锚点；"
+                f"该行：{raw_line}"
+            )
+    return errors
+
+
 def feat_identity_errors(
     root: Path,
     config: dict[str, Any],
@@ -3916,10 +4004,12 @@ def feat_identity_errors(
     if not re.fullmatch(r"FEAT-\d{3}", declared or ""):
         errors.append("spec.md 元数据缺少有效 FEAT ID（格式 FEAT-xxx）")
     spec_id = str(state.get("spec_id", ""))
-    rows = prd_index_rows(read_text(prd_index_path(root, config)))
+    index_text = read_text(prd_index_path(root, config))
+    rows = prd_index_rows(index_text)
     spec_rows = [row for row in rows if row.get("specid") == spec_id]
     if spec_id and not spec_rows:
         errors.append(f"docs/prd-index.md 没有登记 Spec {spec_id} 的 FEAT 行")
+    errors.extend(feat_link_fragment_errors(root, config, index_text))
     row_feats = {
         row.get("feat", "")
         for row in spec_rows
