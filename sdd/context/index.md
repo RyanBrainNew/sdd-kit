@@ -20,6 +20,7 @@
 | PIT-0011 | pitfall | sdd/launcher.py, bin/sdd, bin/sdd.cmd, bin/sdd.ps1, install.ps1, pyproject.toml, sdd/scripts/sdd.py, tests/test_launcher.py, tests/test_install_script.py | retro 2026-12-05 | 2026-12-05 | active | sdd/context/pitfalls/PIT-0011.md |
 | PIT-0012 | pitfall | .github/workflows/tests.yml, sdd/scripts/sdd.py, sdd/core.py, tests/test_sdd.py | retro 2026-12-05 | 2026-12-05 | active | sdd/context/pitfalls/PIT-0012.md |
 | PIT-0013 | pitfall | sdd/scripts/sdd.py, sdd/core.py, sdd/doctor.py, .github/workflows/tests.yml, docs/specs/**/state.json, tests/test_sdd.py | retro 2026-12-06 | 2026-12-06 | active | sdd/context/pitfalls/PIT-0013.md |
+| PIT-0014 | pitfall | install.ps1, tests/test_install_script.py, .github/workflows/tests.yml | retro 2026-12-09 | 2026-12-09 | active | sdd/context/pitfalls/PIT-0014.md |
 
 ## 样例
 
