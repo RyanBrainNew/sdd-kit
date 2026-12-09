@@ -1,8 +1,8 @@
 {
   "kind": "manifest",
-  "version": "0.15.2",
+  "version": "0.15.3",
   "files": {
-    "sdd/__init__.py": "b4c01a215ad7f6ea4f350bc0b7ffb3ae68929673a8b41dfc1eb72b985f67b04c",
+    "sdd/__init__.py": "2b9ba41b077616a57506c35f1a427aa2dc0183394c56ec82b858a4ea9451f23a",
     "sdd/__main__.py": "3d2438ae92f4746e9ffaa1f837b1fe803f6281091d1f31f8c95643716f257d9a",
     "sdd/agent-block.md": "c466dad48767e68ee1763583ac7b414b4691f9a62c3331b60390b70af9fa8ff7",
     "sdd/agent-contract.md": "e2381972dae61927e77638a0b004caeba1b4b32fab7fd6fb0d842d2e0546b29d",
@@ -51,7 +51,7 @@
     "sdd/prompts/verify.md": "3fa70fc9224f41f7e1a878ea7a357cedcf94e9b1859dec8ece3fb9425c1b1a20",
     "sdd/scripts/recall.py": "7502552ddf5f5eba4932319f2b965bf87110a7fa7f98d24daa10a2ea809aee89",
     "sdd/scripts/repos.py": "c8ae168e156612aa38a458c5f35622ad332ccef55ce33180554fa224e359ce3a",
-    "sdd/scripts/sdd.py": "84db0ec7824bad04b908f530c90e180054abb8250ac3aa9b1356f3860e0dc17c",
+    "sdd/scripts/sdd.py": "e66dc1c8e9bbedd90667a17fc79850f28e782e8c4cf70534008ab3951ee759d9",
     "sdd/scripts/sdd_ext.py": "cd2d3da2ff184a9ba9b3290ad3ab5263b063eee7f75a91ddb471e2672f8fb52d",
     "sdd/skills.py": "53eab9fcd14363d66e0a6e73f61e0514589691695afb9dae7dc26c32d40426fb",
     "sdd/templates/decisions.md": "233ef0b90c3b764878807b88c883eb8c4230ca83e4f8fda12ea8425237a7d43e",
@@ -63,7 +63,7 @@
     "sdd/templates/verification-strict.md": "96cc21eee8b762a59a6f9adabb8e1ece170eeb4ecba0d2fdeaee0a85deef08c5",
     "sdd/templates/verification.md": "71daae67facedc56da3bb5bcfb992bf2a0b00d1e420395e8105e1551b234beb8",
     "sdd/testing.py": "90b8c5dea2f4f1abef6af28cfa5fcf25865d3fdfa86722a32505da5066bebd71",
-    "sdd/VERSION": "355a2e14f6a7f2cb387d9d3b75a3550980d020ee1d005b139b62290c1645068a",
+    "sdd/VERSION": "fad958a3c5fecd33c2b2bc667b8ad8661fce304517d3167543e93761fd155599",
     "sdd/view.py": "67eb599c2af36b7b43e5dfb848cb645c471fc5146485eedee4d1cdafaba3233d",
     "sdd/workflows/l2-hotfix.json": "1f5eb1ea9f52b20ae8b37a5746cbda184e9741f8beff206e6daf1b61f8ae3d66",
     "sdd/workflows/l2-refactor.json": "5164158a661924e1557645675e46c409543c41e8786b0d8d52877cd7da29ffcb",

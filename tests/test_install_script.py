@@ -5,6 +5,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,96 +14,13 @@ from pathlib import Path
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
+WINDOWS_POWERSHELL = shutil.which("powershell")
+CURL = shutil.which("curl.exe") or shutil.which("curl")
 
 HARNESS = r"""
 $ErrorActionPreference = "Stop"
 $kit = $env:SDD_TEST_KIT
-$log = $env:SDD_TEST_URL_LOG
-$script:NetworkCalls = 0
-
-function Write-UrlLog {
-    param([string]$Line)
-    Add-Content -LiteralPath $log -Value $Line
-}
-
-function New-MissingError {
-    $message = "Response status code does not indicate success: 404 (Not Found)."
-    $exception = New-Object System.Exception $message
-    $response = [pscustomobject]@{ StatusCode = 404 }
-    Add-Member -InputObject $exception -MemberType NoteProperty `
-        -Name Response -Value $response
-    return $exception
-}
-
-function New-NetworkError {
-    return New-Object System.Exception "The remote name could not be resolved."
-}
-
-function New-TimeoutError {
-    return New-Object -TypeName System.Threading.Tasks.TaskCanceledException `
-        -ArgumentList "The request was canceled due to the configured HttpClient.Timeout elapsing."
-}
-
-function New-ConnectionResetError {
-    $message = (
-        "Unable to read data from the transport connection: " +
-        "An existing connection was forcibly closed by the remote host."
-    )
-    return New-Object -TypeName System.IO.IOException -ArgumentList $message
-}
-
-function Invoke-WebRequest {
-    [CmdletBinding()]
-    param(
-        [string]$Uri,
-        [string]$OutFile,
-        [string]$Method = "Get",
-        [switch]$UseBasicParsing,
-        [int]$TimeoutSec
-    )
-    Write-UrlLog ("{0} {1}" -f $Method.ToUpperInvariant(), $Uri)
-    if ($env:SDD_TEST_TIMEOUT_LOG) {
-        Add-Content -LiteralPath $env:SDD_TEST_TIMEOUT_LOG -Value $TimeoutSec
-    }
-    $script:NetworkCalls++
-    if ($env:SDD_TEST_TIMEOUT_ERROR -eq "1") {
-        if ($env:SDD_TEST_TIMEOUT_SLEEP) {
-            Start-Sleep -Seconds ([int]$env:SDD_TEST_TIMEOUT_SLEEP)
-        }
-        throw (New-TimeoutError)
-    }
-    if (
-        $env:SDD_TEST_CONNECTION_RESETS -and
-        $script:NetworkCalls -le [int]$env:SDD_TEST_CONNECTION_RESETS
-    ) {
-        throw (New-ConnectionResetError)
-    }
-    if ($Method -eq "Head") {
-        throw (New-MissingError)
-    }
-    if ($Uri -match "/releases/latest/download/sdd-kit\.zip$") {
-        if ($env:SDD_TEST_NETWORK_ERROR -eq "1") {
-            throw (New-NetworkError)
-        }
-        if ($env:SDD_TEST_MISSING_RELEASE -eq "1") {
-            throw (New-MissingError)
-        }
-        Copy-Item -LiteralPath $env:SDD_TEST_ZIP -Destination $OutFile -Force
-        return
-    }
-    if ($Uri -match "/archive/refs/tags/(.+)\.zip$") {
-        if ($env:SDD_TEST_MISSING_TAG -and $Matches[1] -eq $env:SDD_TEST_MISSING_TAG) {
-            throw (New-MissingError)
-        }
-        Copy-Item -LiteralPath $env:SDD_TEST_ZIP -Destination $OutFile -Force
-        return
-    }
-    if ($Uri -match "/archive/refs/heads/(.+)\.zip$") {
-        Copy-Item -LiteralPath $env:SDD_TEST_ZIP -Destination $OutFile -Force
-        return
-    }
-    throw (New-MissingError)
-}
+$env:SDD_CURL = $env:SDD_TEST_MOCK_CURL
 
 $installArgs = @{
     Repo = "example/sdd-kit"
@@ -121,21 +39,112 @@ if ($env:SDD_TEST_MAX_ATTEMPTS) {
 & (Join-Path $kit "install.ps1") @installArgs
 """
 
+MOCK_CURL = r"""
+$ErrorActionPreference = "Stop"
+$url = $args[-1]
+$dest = ""
+$timeout = 0
+for ($i = 0; $i -lt $args.Count; $i++) {
+    switch ($args[$i]) {
+        "-o" {
+            $i++
+            $dest = [string]$args[$i]
+        }
+        "--max-time" {
+            $i++
+            $timeout = [int]$args[$i]
+        }
+    }
+}
+Add-Content -LiteralPath $env:SDD_TEST_URL_LOG -Value ("GET {0}" -f $url)
+if ($env:SDD_TEST_TIMEOUT_LOG) {
+    Add-Content -LiteralPath $env:SDD_TEST_TIMEOUT_LOG -Value $timeout
+}
+$counterPath = $env:SDD_TEST_COUNTER
+$counter = 0
+if ($counterPath -and (Test-Path -LiteralPath $counterPath)) {
+    $counter = [int](Get-Content -LiteralPath $counterPath -Raw)
+}
+$counter++
+if ($counterPath) {
+    Set-Content -LiteralPath $counterPath -Value $counter
+}
+
+function Write-CurlError {
+    param([string]$Message)
+    Write-Output $Message
+}
+
+if ($env:SDD_TEST_TIMEOUT_ERROR -eq "1") {
+    if ($env:SDD_TEST_TIMEOUT_SLEEP) {
+        Start-Sleep -Seconds ([int]$env:SDD_TEST_TIMEOUT_SLEEP)
+    }
+    Write-CurlError "curl: (28) Operation timed out after $timeout seconds"
+    Write-Output "HTTP_CODE:200"
+    exit 28
+}
+if (
+    $env:SDD_TEST_CONNECTION_RESETS -and
+    $counter -le [int]$env:SDD_TEST_CONNECTION_RESETS
+) {
+    Write-CurlError "curl: (56) Recv failure: Connection reset by peer"
+    Write-Output "HTTP_CODE:0"
+    exit 56
+}
+if ($url -match "/releases/latest/download/sdd-kit\.zip$") {
+    if ($env:SDD_TEST_NETWORK_ERROR -eq "1") {
+        Write-CurlError "curl: (6) Could not resolve host"
+        Write-Output "HTTP_CODE:0"
+        exit 6
+    }
+    if ($env:SDD_TEST_MISSING_RELEASE -eq "1") {
+        Write-CurlError "curl: (22) The requested URL returned error: 404"
+        Write-Output "HTTP_CODE:404"
+        exit 22
+    }
+    Copy-Item -LiteralPath $env:SDD_TEST_ZIP -Destination $dest -Force
+    Write-Output "HTTP_CODE:200"
+    exit 0
+}
+if ($url -match "/archive/refs/tags/(.+)\.zip$") {
+    if ($env:SDD_TEST_MISSING_TAG -and $Matches[1] -eq $env:SDD_TEST_MISSING_TAG) {
+        Write-CurlError "curl: (22) The requested URL returned error: 404"
+        Write-Output "HTTP_CODE:404"
+        exit 22
+    }
+    Copy-Item -LiteralPath $env:SDD_TEST_ZIP -Destination $dest -Force
+    Write-Output "HTTP_CODE:200"
+    exit 0
+}
+if ($url -match "/archive/refs/heads/(.+)\.zip$") {
+    Copy-Item -LiteralPath $env:SDD_TEST_ZIP -Destination $dest -Force
+    Write-Output "HTTP_CODE:200"
+    exit 0
+}
+Write-CurlError "curl: (22) The requested URL returned error: 404"
+Write-Output "HTTP_CODE:404"
+exit 22
+"""
+
 DOT_SOURCE_HARNESS = r"""
 $ErrorActionPreference = "Stop"
 . (Join-Path $env:SDD_TEST_KIT "install.ps1")
 $started = Get-Date
+$failed = $false
 try {
     Save-KitArchive -Url $env:SDD_TEST_URL -Destination $env:SDD_TEST_DEST
     Write-Host "UNEXPECTED_SUCCESS"
 } catch {
+    $failed = $true
     $elapsed = ((Get-Date) - $started).TotalSeconds
     Write-Host ("ELAPSED={0:N3}" -f $elapsed)
     Write-Host ("ERROR={0}" -f $_)
-} finally {
-    Write-Host (
-        "PARTIAL_EXISTS={0}" -f (Test-Path -LiteralPath $env:SDD_TEST_DEST)
-    )
+}
+Write-Host (
+    "PARTIAL_EXISTS={0}" -f (Test-Path -LiteralPath $env:SDD_TEST_DEST)
+)
+if ($failed) {
+    exit 1
 }
 """
 
@@ -148,6 +157,14 @@ Write-Host (
 )
 """
 
+DOT_SOURCE_RESULT_HARNESS = r"""
+$ErrorActionPreference = "Stop"
+. (Join-Path $env:SDD_TEST_KIT "install.ps1")
+$result = Save-KitArchive -Url $env:SDD_TEST_URL `
+    -Destination $env:SDD_TEST_DEST
+Write-Host ("RESULT={0}" -f $result)
+"""
+
 
 @unittest.skipUnless(POWERSHELL, "PowerShell is required for installer tests")
 class InstallScriptTest(unittest.TestCase):
@@ -157,7 +174,9 @@ class InstallScriptTest(unittest.TestCase):
         root = Path(cls.temp.name)
         cls.archive = root / "sdd-kit.zip"
         cls.harness = root / "harness.ps1"
+        cls.mock_curl = root / "mock-curl.ps1"
         cls.harness.write_text(HARNESS, encoding="utf-8")
+        cls.mock_curl.write_text(MOCK_CURL, encoding="utf-8")
         with zipfile.ZipFile(cls.archive, "w", zipfile.ZIP_DEFLATED) as bundle:
             for source in sorted((KIT_ROOT / "sdd").rglob("*")):
                 if not source.is_file():
@@ -188,9 +207,11 @@ class InstallScriptTest(unittest.TestCase):
             work_path = Path(work)
             url_log = work_path / "urls.log"
             timeout_log = work_path / "timeouts.log"
+            counter_log = work_path / "calls.txt"
             install_dir = work_path / "install"
             url_log.write_text("", encoding="utf-8")
             timeout_log.write_text("", encoding="utf-8")
+            counter_log.write_text("0", encoding="utf-8")
             env = os.environ.copy()
             env.pop("PYTHONPATH", None)
             env.update(
@@ -199,6 +220,8 @@ class InstallScriptTest(unittest.TestCase):
                     "SDD_TEST_ZIP": str(self.archive),
                     "SDD_TEST_URL_LOG": str(url_log),
                     "SDD_TEST_TIMEOUT_LOG": str(timeout_log),
+                    "SDD_TEST_COUNTER": str(counter_log),
+                    "SDD_TEST_MOCK_CURL": str(self.mock_curl),
                     "SDD_TEST_INSTALL_DIR": str(install_dir),
                     "SDD_TEST_MISSING_RELEASE": "1" if missing_release else "0",
                     "SDD_TEST_NETWORK_ERROR": "1" if network_error else "0",
@@ -361,12 +384,12 @@ class InstallScriptTest(unittest.TestCase):
         lowered = output.lower()
         self.assertIn("download failed after", lowered)
         self.assertIn("timeout", lowered)
-        self.assertIn("TaskCanceledException", output)
+        self.assertIn("curl exit 28", output)
         self.assertIn("releases/latest/download/sdd-kit.zip", output)
         self.assertIn("proxy", lowered)
         self.assertIn("network", lowered)
         self.assertIn("-SourcePath", output)
-        self.assertIn("gh release download", output)
+        self.assertIn("release download", output)
         self.assertNotIn("no release published yet", output)
         self.assertNotIn("/archive/refs/tags", output)
         self.assertNotIn("/archive/refs/heads/main.zip", output)
@@ -418,7 +441,10 @@ class InstallScriptTest(unittest.TestCase):
         self.assertIn(f'$script:EmbeddedVersion = "{version}"', text)
 
 
-@unittest.skipUnless(POWERSHELL, "PowerShell is required for installer tests")
+@unittest.skipUnless(
+    POWERSHELL and CURL,
+    "PowerShell and curl are required for installer download tests",
+)
 class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
     def test_static_server_download_succeeds(self):
         payload = b"sdd-kit test archive\n"
@@ -448,6 +474,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 destination = work_path / "sdd-kit.zip"
                 env = os.environ.copy()
                 env.pop("PYTHONPATH", None)
+                env.pop("SDD_CURL", None)
                 env.update(
                     {
                         "SDD_TEST_KIT": str(KIT_ROOT),
@@ -491,6 +518,69 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_real_404_returns_false_for_fallback(self):
+        class MissingHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, format, *args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), MissingHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as work:
+                work_path = Path(work)
+                harness = work_path / "result-harness.ps1"
+                harness.write_text(
+                    DOT_SOURCE_RESULT_HARNESS,
+                    encoding="utf-8",
+                )
+                destination = work_path / "missing.zip"
+                env = os.environ.copy()
+                env.pop("PYTHONPATH", None)
+                env.pop("SDD_CURL", None)
+                env.update(
+                    {
+                        "SDD_TEST_KIT": str(KIT_ROOT),
+                        "SDD_TEST_URL": (
+                            f"http://127.0.0.1:{server.server_port}"
+                            "/missing.zip"
+                        ),
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "5",
+                        "SDD_DOWNLOAD_ATTEMPTS": "1",
+                        "PYTHONIOENCODING": "utf-8",
+                    }
+                )
+                result = subprocess.run(
+                    [
+                        POWERSHELL,
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-File",
+                        str(harness),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=env,
+                    timeout=30,
+                )
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("RESULT=False", output)
+                self.assertFalse(destination.exists())
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_hanging_server_times_out_and_removes_partial_file(self):
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -521,6 +611,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 destination = work_path / "partial.zip"
                 env = os.environ.copy()
                 env.pop("PYTHONPATH", None)
+                env.pop("SDD_CURL", None)
                 env.update(
                     {
                         "SDD_TEST_KIT": str(KIT_ROOT),
@@ -551,10 +642,11 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                     timeout=30,
                 )
                 output = result.stdout + result.stderr
-                self.assertEqual(result.returncode, 0, output)
+                self.assertNotEqual(result.returncode, 0, output)
                 self.assertNotIn("UNEXPECTED_SUCCESS", output)
                 self.assertIn("Download failed after", output)
                 self.assertIn("timeout", output.lower())
+                self.assertIn("curl exit 28", output)
                 self.assertIn("127.0.0.1", output)
                 self.assertIn("-SourcePath", output)
                 self.assertIn("PARTIAL_EXISTS=False", output)
@@ -573,6 +665,99 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 except OSError:
                     pass
 
+    def test_slow_body_times_out_within_budget(self):
+        payload_size = 1024 * 1024
+        stop = threading.Event()
+
+        class SlowBodyHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(payload_size))
+                self.end_headers()
+                try:
+                    for _ in range(payload_size // 1024):
+                        if stop.is_set():
+                            return
+                        self.wfile.write(b"x" * 1024)
+                        self.wfile.flush()
+                        time.sleep(0.2)
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    return
+
+            def log_message(self, format, *args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), SlowBodyHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        runtimes = [POWERSHELL]
+        if WINDOWS_POWERSHELL and WINDOWS_POWERSHELL != POWERSHELL:
+            runtimes.append(WINDOWS_POWERSHELL)
+        try:
+            for runtime in runtimes:
+                with self.subTest(powershell=Path(runtime).name):
+                    with tempfile.TemporaryDirectory() as work:
+                        work_path = Path(work)
+                        harness = work_path / "slow-body-harness.ps1"
+                        harness.write_text(
+                            DOT_SOURCE_HARNESS,
+                            encoding="utf-8",
+                        )
+                        destination = work_path / "partial.zip"
+                        url = (
+                            f"http://127.0.0.1:{server.server_port}"
+                            "/sdd-kit.zip"
+                        )
+                        env = os.environ.copy()
+                        env.pop("PYTHONPATH", None)
+                        env.pop("SDD_CURL", None)
+                        env.update(
+                            {
+                                "SDD_TEST_KIT": str(KIT_ROOT),
+                                "SDD_TEST_URL": url,
+                                "SDD_TEST_DEST": str(destination),
+                                "SDD_DOWNLOAD_TIMEOUT": "3",
+                                "SDD_DOWNLOAD_ATTEMPTS": "1",
+                                "PYTHONIOENCODING": "utf-8",
+                            }
+                        )
+                        result = subprocess.run(
+                            [
+                                runtime,
+                                "-NoProfile",
+                                "-NonInteractive",
+                                "-ExecutionPolicy",
+                                "Bypass",
+                                "-File",
+                                str(harness),
+                            ],
+                            capture_output=True,
+                            text=True,
+                            encoding="utf-8",
+                            errors="replace",
+                            env=env,
+                            timeout=30,
+                        )
+                        output = result.stdout + result.stderr
+                        self.assertNotEqual(result.returncode, 0, output)
+                        self.assertNotIn("UNEXPECTED_SUCCESS", output)
+                        self.assertIn("Download failed after", output)
+                        self.assertIn(url, output)
+                        self.assertIn("timeout", output.lower())
+                        self.assertIn("curl exit 28", output)
+                        self.assertIn("PARTIAL_EXISTS=False", output)
+                        match = re.search(r"ELAPSED=([0-9.]+)", output)
+                        self.assertIsNotNone(match, output)
+                        elapsed = float(match.group(1))
+                        self.assertGreaterEqual(elapsed, 1.5)
+                        self.assertLess(elapsed, 15)
+                        self.assertFalse(destination.exists())
+        finally:
+            stop.set()
+            server.shutdown()
+            server.server_close()
+
 
 class InstallScriptStaticTest(unittest.TestCase):
     def test_irm_installer_supports_release_and_local_source(self):
@@ -590,6 +775,9 @@ class InstallScriptStaticTest(unittest.TestCase):
             "releases/latest/download/sdd-kit.zip",
             "archive/refs/heads/main.zip",
             "-TimeoutSec $attemptTimeout",
+            "--max-time",
+            "HTTP_CODE:",
+            "curl exit 28",
             "Download failed after",
             "proxy or network",
             "SetEnvironmentVariable(\"Path\"",

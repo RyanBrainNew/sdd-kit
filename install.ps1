@@ -26,7 +26,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$script:EmbeddedVersion = "0.15.2"
+$script:EmbeddedVersion = "0.15.3"
 
 function Write-Step {
     param([string]$Message)
@@ -88,92 +88,139 @@ function Get-KitVersion {
     return $script:EmbeddedVersion
 }
 
-function Test-NotFoundResponse {
-    param([object]$ErrorRecord)
-    if (-not $ErrorRecord -or -not $ErrorRecord.Exception) {
-        return $false
-    }
-    $response = $ErrorRecord.Exception.Response
-    if ($response) {
-        $status = 0
-        try {
-            $status = [int]$response.StatusCode
-        } catch {
-            $status = 0
+function Get-CurlCommand {
+    if ($env:SDD_CURL) {
+        if (-not (Test-Path -LiteralPath $env:SDD_CURL)) {
+            Stop-Install "SDD_CURL does not exist: $env:SDD_CURL"
         }
-        if ($status -eq 404) {
-            return $true
-        }
+        return (Resolve-Path -LiteralPath $env:SDD_CURL).Path
     }
-    return ($ErrorRecord.Exception.Message -match "\(404\)")
+    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+    if ($curl -and $curl.CommandType -eq "Application") {
+        return $curl.Source
+    }
+    $curl = Get-Command curl -ErrorAction SilentlyContinue
+    if ($curl -and $curl.CommandType -eq "Application") {
+        return $curl.Source
+    }
+    Stop-Install (
+        "curl or curl.exe is required for downloads; " +
+        "use -SourcePath <dir> to install offline."
+    )
 }
 
-function Get-ExceptionChain {
-    param([object]$Exception)
-    $types = @()
-    $messages = @()
-    $current = $Exception
-    $depth = 0
-    while ($current -and $depth -lt 4) {
-        $types += $current.GetType().FullName
-        $messages += [string]$current.Message
-        $current = $current.InnerException
-        $depth++
+function Invoke-CurlDownload {
+    param(
+        [string]$Url,
+        [string]$Destination,
+        [int]$TimeoutSec
+    )
+    $curl = Get-CurlCommand
+    $connectTimeout = [int][Math]::Min(10, [Math]::Max(1, $TimeoutSec))
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = & $curl -sS -L -f `
+            --connect-timeout $connectTimeout `
+            --max-time $TimeoutSec `
+            -o $Destination `
+            -w "HTTP_CODE:%{http_code}" `
+            $Url 2>&1 | ForEach-Object { [string]$_ }
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorAction
     }
-    if ($types.Count -eq 0) {
-        $types += "System.Exception"
+    $text = ($output -join [Environment]::NewLine).Trim()
+    $httpCode = 0
+    if ($text -match "HTTP_CODE:(\d{3})") {
+        $httpCode = [int]$Matches[1]
     }
     return [pscustomobject]@{
-        Type = ($types -join " <- ")
-        Message = ($messages -join " | ")
+        ExitCode = $exitCode
+        HttpCode = $httpCode
+        Output = $text
     }
 }
 
-function Get-DownloadErrorInfo {
-    param([object]$ErrorRecord)
-    $exception = $null
-    if ($ErrorRecord -and $ErrorRecord.Exception) {
-        $exception = $ErrorRecord.Exception
+function Get-CurlErrorInfo {
+    param([object]$Result)
+    $message = ($Result.Output -replace "HTTP_CODE:\d{3}", "").Trim()
+    if (-not $message) {
+        $message = "curl exited with code $($Result.ExitCode)"
     }
-    $chain = Get-ExceptionChain $exception
-    if (-not $chain.Message) {
-        $chain = [pscustomobject]@{
-            Type = "System.Exception"
-            Message = [string]$ErrorRecord
+    switch ($Result.ExitCode) {
+        6 {
+            return [pscustomobject]@{
+                Kind = "dns"
+                Type = "curl exit 6 (could not resolve host)"
+                Message = $message
+                Retryable = $false
+            }
         }
-    }
-    $kind = "error"
-    $retryable = $false
-    if (
-        $chain.Type -match "Timeout|TaskCanceled|OperationCanceled" -or
-        $chain.Message -match "timed out|timeout|operation was canceled"
-    ) {
-        $kind = "timeout"
-        $retryable = $true
-    } elseif (
-        $chain.Message -match (
-            "connection (was )?(reset|closed|aborted|forcibly closed)|" +
-            "connection reset|remote party|broken pipe|" +
-            "network is unreachable|temporarily unavailable"
-        )
-    ) {
-        $kind = "connection"
-        $retryable = $true
-    } elseif ($exception -is [System.Net.WebException]) {
-        $status = $exception.Status
-        if (
-            $status -eq [System.Net.WebExceptionStatus]::Timeout -or
-            $status -eq [System.Net.WebExceptionStatus]::ConnectionFailure
-        ) {
-            $kind = "connection"
-            $retryable = $true
+        7 {
+            return [pscustomobject]@{
+                Kind = "connection"
+                Type = "curl exit 7 (connection failed)"
+                Message = $message
+                Retryable = $true
+            }
         }
-    }
-    return [pscustomobject]@{
-        Kind = $kind
-        Type = $chain.Type
-        Message = $chain.Message
-        Retryable = $retryable
+        18 {
+            return [pscustomobject]@{
+                Kind = "connection"
+                Type = "curl exit 18 (partial transfer)"
+                Message = $message
+                Retryable = $true
+            }
+        }
+        22 {
+            return [pscustomobject]@{
+                Kind = "http"
+                Type = "curl exit 22 (HTTP $($Result.HttpCode))"
+                Message = $message
+                Retryable = $false
+            }
+        }
+        28 {
+            return [pscustomobject]@{
+                Kind = "timeout"
+                Type = "curl exit 28 (timeout)"
+                Message = $message
+                Retryable = $true
+            }
+        }
+        35 {
+            return [pscustomobject]@{
+                Kind = "tls"
+                Type = "curl exit 35 (TLS failure)"
+                Message = $message
+                Retryable = $false
+            }
+        }
+        52 {
+            return [pscustomobject]@{
+                Kind = "connection"
+                Type = "curl exit 52 (empty reply)"
+                Message = $message
+                Retryable = $true
+            }
+        }
+        56 {
+            return [pscustomobject]@{
+                Kind = "connection"
+                Type = "curl exit 56 (receive failure)"
+                Message = $message
+                Retryable = $true
+            }
+        }
+        default {
+            return [pscustomobject]@{
+                Kind = "error"
+                Type = "curl exit $($Result.ExitCode)"
+                Message = $message
+                Retryable = $false
+            }
+        }
     }
 }
 
@@ -216,7 +263,7 @@ function Save-KitArchive {
     $attempt = 0
     $lastInfo = [pscustomobject]@{
         Kind = "timeout"
-        Type = "System.TimeoutException"
+        Type = "download timeout budget exhausted"
         Message = "download timeout budget exhausted"
         Retryable = $true
     }
@@ -239,22 +286,34 @@ function Save-KitArchive {
         )
         $started = [DateTime]::UtcNow
         try {
-            Invoke-WebRequest -Uri $Url -OutFile $Destination `
-                -UseBasicParsing -TimeoutSec $attemptTimeout
-            $elapsed = ([DateTime]::UtcNow - $started).TotalSeconds
-            if (-not (Test-Path -LiteralPath $Destination)) {
-                throw "Download completed without creating $Destination."
-            }
-            $size = (Get-Item -LiteralPath $Destination).Length
-            Write-Step ("Download complete in {0:N1}s" -f $elapsed)
-            Write-Step ("Archive size: {0} bytes" -f $size)
-            return $true
+            $result = Invoke-CurlDownload -Url $Url `
+                -Destination $Destination -TimeoutSec $attemptTimeout
         } catch {
             $elapsed = ([DateTime]::UtcNow - $started).TotalSeconds
-            if (Test-NotFoundResponse $_) {
-                return $false
+            if (Test-Path -LiteralPath $Destination) {
+                Remove-Item -LiteralPath $Destination -Force `
+                    -ErrorAction SilentlyContinue
             }
-            $lastInfo = Get-DownloadErrorInfo $_
+            $info = [pscustomobject]@{
+                Kind = "error"
+                Type = "download helper error"
+                Message = [string]$_
+                Retryable = $false
+            }
+            Stop-Install (New-DownloadFailureMessage `
+                -Url $Url -Elapsed $elapsed -Info $info `
+                -AttemptCount $attempt)
+        }
+        $elapsed = ([DateTime]::UtcNow - $started).TotalSeconds
+        if ($result.HttpCode -eq 404) {
+            if (Test-Path -LiteralPath $Destination) {
+                Remove-Item -LiteralPath $Destination -Force `
+                    -ErrorAction SilentlyContinue
+            }
+            return $false
+        }
+        if ($result.ExitCode -ne 0) {
+            $lastInfo = Get-CurlErrorInfo $result
             $lastElapsed = $elapsed
             if (Test-Path -LiteralPath $Destination) {
                 Remove-Item -LiteralPath $Destination -Force `
@@ -286,7 +345,24 @@ function Save-KitArchive {
                 $lastInfo.Kind, $lastInfo.Type, $backoff
             )
             Start-Sleep -Seconds $backoff
+            continue
         }
+        if (-not (Test-Path -LiteralPath $Destination)) {
+            $lastInfo = [pscustomobject]@{
+                Kind = "error"
+                Type = "curl exit 0 (missing downloaded file)"
+                Message = "curl succeeded but did not create $Destination."
+                Retryable = $false
+            }
+            $lastElapsed = $elapsed
+            Stop-Install (New-DownloadFailureMessage `
+                -Url $Url -Elapsed $lastElapsed -Info $lastInfo `
+                -AttemptCount $attempt)
+        }
+        $size = (Get-Item -LiteralPath $Destination).Length
+        Write-Step ("Download complete in {0:N1}s" -f $elapsed)
+        Write-Step ("Archive size: {0} bytes" -f $size)
+        return $true
     }
     Stop-Install (New-DownloadFailureMessage `
         -Url $Url -Elapsed $lastElapsed -Info $lastInfo `

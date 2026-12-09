@@ -539,13 +539,13 @@ class ChatApprovalTests(SddFlowBase):
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(
             encoding="utf-8"
         ).strip()
-        self.assertEqual(version, "0.15.2")
+        self.assertEqual(version, "0.15.3")
         self.assertIn(
-            '__version__ = "0.15.2"',
+            '__version__ = "0.15.3"',
             (KIT_ROOT / "sdd" / "__init__.py").read_text(encoding="utf-8"),
         )
         self.assertIn(
-            'VERSION = "0.15.2"',
+            'VERSION = "0.15.3"',
             (KIT_ROOT / "sdd" / "scripts" / "sdd.py").read_text(
                 encoding="utf-8"
             ),
