@@ -73,6 +73,9 @@ class CommitAuditTests(GitFlowBase):
         """中间坏 commit 仍被发现。"""
         bad_sha = ""
         for index in range(25):
+            path = f"app/change_{index}.py"
+            self.write(path, f"VALUE = {index}\n")
+            self.git("add", path)
             trailers = ["Spec-Id: SPEC-ORDER-001"]
             if index != 10:
                 trailers.append("Task-Id: T-001")
@@ -85,6 +88,84 @@ class CommitAuditTests(GitFlowBase):
         joined = "\n".join(errors)
         self.assertIn("Task-Id", joined)
         self.assertIn(bad_sha[:7], joined)
+
+    def test_refactor_code_commit_without_task_id_blocks(self):
+        """refactor 改了代码文件时同样要求 Task-Id。"""
+        self.write("app/refactor_target.py", "VALUE = 1\n")
+        self.git("add", "app/refactor_target.py")
+        self.commit(
+            "%srdcloud-553377 refactor(core): extract helper",
+            ["Spec-Id: SPEC-ORDER-001"],
+        )
+        errors = engine.check_git(self.root, SPEC_ID, "IMPLEMENTING")
+        joined = "\n".join(errors)
+        self.assertIn("代码 Commit", joined)
+        self.assertIn("Task-Id", joined)
+
+    def test_refactor_docs_only_commit_does_not_require_task_id(self):
+        """refactor 只改文档时不要求 Task-Id。"""
+        self.write("docs/notes.md", "# notes\n")
+        self.git("add", "docs/notes.md")
+        self.commit(
+            "%srdcloud-553377 refactor(docs): refresh notes",
+            ["Spec-Id: SPEC-ORDER-001"],
+        )
+        self.assertEqual(
+            engine.check_git(self.root, SPEC_ID, "IMPLEMENTING"),
+            [],
+        )
+
+    def test_test_type_commit_changing_tests_requires_task_id(self):
+        """test 类型提交改了 tests 下的代码也要 Task-Id。"""
+        self.write(
+            "tests/test_new_rule.py",
+            "import unittest\n\n\nclass NewRule(unittest.TestCase):\n"
+            "    def test_rule(self):\n        self.assertTrue(True)\n",
+        )
+        self.git("add", "tests/test_new_rule.py")
+        self.commit(
+            "%srdcloud-553377 test(core): cover new rule",
+            ["Spec-Id: SPEC-ORDER-001"],
+        )
+        errors = engine.check_git(self.root, SPEC_ID, "IMPLEMENTING")
+        joined = "\n".join(errors)
+        self.assertIn("代码 Commit", joined)
+        self.assertIn("Task-Id", joined)
+
+    def test_commit_msg_hook_checks_staged_code_paths(self):
+        """commit-msg hook 按暂存区文件判断是否需要 Task-Id。"""
+        message = self.root / "message.txt"
+        self.write("app/hook_target.py", "VALUE = 1\n")
+        self.git("add", "app/hook_target.py")
+        message.write_text(
+            "%srdcloud-553377 refactor(core): extract helper\n\n"
+            "Spec-Id: SPEC-ORDER-001\n",
+            encoding="utf-8",
+        )
+        blocked = self.run_sdd(
+            "hook",
+            "commit-msg",
+            "--message-file",
+            str(message),
+            expect=1,
+        )
+        self.assertIn("代码 Commit", blocked.stderr)
+        self.assertIn("Task-Id", blocked.stderr)
+
+        self.git("reset")
+        self.write("docs/hook-notes.md", "# notes\n")
+        self.git("add", "docs/hook-notes.md")
+        message.write_text(
+            "%srdcloud-553377 refactor(docs): refresh notes\n\n"
+            "Spec-Id: SPEC-ORDER-001\n",
+            encoding="utf-8",
+        )
+        self.run_sdd(
+            "hook",
+            "commit-msg",
+            "--message-file",
+            str(message),
+        )
 
     @ac("AC-002-2")
     def test_docs_commit_with_task_id_blocks(self):
@@ -214,6 +295,77 @@ class CommitAuditTests(GitFlowBase):
         self.assertIn("merge-base", joined)
         self.assertNotIn("sdd merge", joined)
         self.assertNotIn("sdd doctor", joined)
+
+
+class SpecChangeComplianceTests(GitFlowBase):
+    def setUp(self):
+        super().setUp()
+        self.prepared_implementation()
+        self.init_git()
+        self.git("add", "-A")
+        self.commit(
+            "%srdcloud-553377 chore(spec): baseline",
+            ["Spec-Id: SPEC-ORDER-001"],
+        )
+        self.git("branch", "main")
+        self.git("checkout", "-b", "feature")
+
+    def commit_code_only(self):
+        self.write("app/service.py", "VALUE = 1\n")
+        self.git("add", "app/service.py")
+        self.commit(
+            "%srdcloud-553377 feat(core): change behavior",
+            ["Spec-Id: SPEC-ORDER-001", "Task-Id: T-001"],
+        )
+
+    def test_code_and_spec_change_passes(self):
+        """代码改动同 MR 更新了 Spec 工件时放行。"""
+        spec_path = self.root / "docs" / "specs" / SPEC_ID / "spec.md"
+        spec_text = spec_path.read_text(encoding="utf-8")
+        self.write(
+            f"docs/specs/{SPEC_ID}/spec.md",
+            spec_text + "\n<!-- behavior updated -->\n",
+        )
+        self.write("app/service.py", "VALUE = 1\n")
+        self.git(
+            "add",
+            "app/service.py",
+            f"docs/specs/{SPEC_ID}/spec.md",
+        )
+        self.commit(
+            "%srdcloud-553377 feat(core): change behavior",
+            ["Spec-Id: SPEC-ORDER-001", "Task-Id: T-001"],
+        )
+        self.assertEqual(
+            engine.check_git(self.root, SPEC_ID, "PR_READY"),
+            [],
+        )
+
+    def test_code_change_with_docs_only_declaration_passes(self):
+        """代码改动 + 无行为变更声明时放行。"""
+        self.commit_code_only()
+        self.run_sdd(
+            "change",
+            "--spec",
+            SPEC_ID,
+            "--reason",
+            "无行为变更",
+            "--docs-only",
+        )
+        self.assertEqual(
+            engine.check_git(self.root, SPEC_ID, "PR_READY"),
+            [],
+        )
+
+    def test_code_change_without_spec_change_reports_t04(self):
+        """代码改动但 Spec 未动且无声明时报 T-04。"""
+        self.commit_code_only()
+        errors = engine.check_git(self.root, SPEC_ID, "PR_READY")
+        joined = "\n".join(errors)
+        self.assertIn("T-04", joined)
+        self.assertIn("补 Spec 工件", joined)
+        self.assertIn(f"python -m sdd change --spec {SPEC_ID}", joined)
+        self.assertIn("--docs-only", joined)
 
 
 class TraceTests(GitFlowBase):

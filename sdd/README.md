@@ -33,7 +33,7 @@
 
 `sdd init` 未传 `--test-command` 时会通过 explorer 的库调用探测测试命令：识别任意深度的 `package.json`（跳过 `node_modules` 等 exclude 目录），按 test → typecheck → lint → build 的优先级取命令；探测到就写入 `sdd/config.json` 并提示可用 `--test-command` 覆盖，探测不到才 warning。
 
-`sdd/config.json` 的 `commit_msg_mode` 默认 `strict`；既有仓库可执行 `sdd init --commit-msg-mode loose` 适配 `feat(nav): ...` 这类 conventional commits，`Spec-Id` / `Task-Id` 可省但存在仍校验。
+`sdd/config.json` 的 `commit_msg_mode` 默认 `strict`；`strict` 按 commit 实际改动的文件判断代码提交（`git diff-tree`，含测试代码），代码提交必须带一个 `Task-Id`，纯文档提交不要求。既有仓库可执行 `sdd init --commit-msg-mode loose` 适配 `feat(nav): ...` 这类 conventional commits，`Spec-Id` / `Task-Id` 可省但存在仍校验。
 
 检测到 `.claude/`、`.agents/`、`.codex/` 或 `.cursor/` 时，`sdd init` 还会生成
 对应格式的 skill 与显式入口（如 `/sdd`）；`--no-skill` 可跳过。

@@ -1034,11 +1034,11 @@ def test_ac_annotations(text: str, node: ast.AST) -> dict[str, Any]:
     }
 
 
-def is_code_path(path: str) -> bool:
+def is_code_path(path: str, include_tests: bool = False) -> bool:
     normalized = path.replace("\\", "/").strip()
     if not normalized or normalized.startswith("docs/"):
         return False
-    if TEST_PATH_RE.search(normalized):
+    if not include_tests and TEST_PATH_RE.search(normalized):
         return False
     return normalized.lower().endswith(CODE_EXTENSIONS)
 

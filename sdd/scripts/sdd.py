@@ -99,7 +99,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.15.3"
+VERSION = "0.15.4"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
@@ -5097,9 +5097,6 @@ def gate_mode(
     return "auto"
 
 
-CODE_COMMIT_TYPES = {"feat", "fix", "perf", "hotfix"}
-
-
 def git_read(root: Path, args: list[str]) -> tuple[int, str, str]:
     result = subprocess.run(
         ["git", *args],
@@ -5139,6 +5136,23 @@ def commit_parents(root: Path, sha: str) -> list[str]:
 def commit_body(root: Path, sha: str) -> str:
     code, output, _ = git_read(root, ["show", "-s", "--format=%B", sha])
     return output if code == 0 else ""
+
+
+def commit_changed_paths(root: Path, sha: str) -> list[str]:
+    code, output, _ = git_read(
+        root,
+        ["diff-tree", "--no-commit-id", "--name-only", "-r", sha],
+    )
+    if code != 0:
+        return []
+    return [line.strip() for line in output.splitlines() if line.strip()]
+
+
+def commit_touches_code(root: Path, sha: str) -> bool:
+    return any(
+        is_code_path(path, include_tests=True)
+        for path in commit_changed_paths(root, sha)
+    )
 
 
 def parse_commit_trailers(text: str) -> dict[str, Any]:
@@ -5183,7 +5197,8 @@ def audit_commit(
     if len(spec_ids) != 1:
         errors.append(f"{short} 必须包含且只包含一个合法 Spec-Id Trailer")
     commit_type = str(parsed["type"])
-    if commit_type in CODE_COMMIT_TYPES and len(task_ids) != 1:
+    code_commit = commit_touches_code(root, sha)
+    if code_commit and len(task_ids) != 1:
         errors.append(
             f"{short} 代码 Commit 必须包含且只包含一个 Task-Id"
         )
@@ -5260,7 +5275,67 @@ def check_git(root: Path, spec_id: str, state: str = "DRAFT") -> list[str]:
             seen_spec = True
     if not seen_spec:
         errors.extend(missing_spec_commit_errors(root, base, spec_id))
+    if state == "PR_READY":
+        errors.extend(spec_change_errors(root, config, base, spec_id))
     return list(dict.fromkeys(errors))
+
+
+SPEC_RUNTIME_ARTIFACTS = {
+    "state.json",
+    "events.jsonl",
+    "verification-evidence.jsonl",
+    "change-set.md",
+}
+
+
+def changed_paths_since(root: Path, base: str) -> list[str]:
+    code, output, _ = git_read(
+        root, ["diff", "--name-only", f"{base}..HEAD"]
+    )
+    if code != 0:
+        return []
+    return [line.strip() for line in output.splitlines() if line.strip()]
+
+
+def spec_artifacts_changed(paths: list[str], spec_id: str) -> bool:
+    prefix = f"docs/specs/{spec_id}/"
+    for raw in paths:
+        path = raw.replace("\\", "/")
+        if not path.startswith(prefix):
+            continue
+        name = path[len(prefix):]
+        if name in SPEC_RUNTIME_ARTIFACTS:
+            continue
+        return True
+    return False
+
+
+def spec_change_errors(
+    root: Path,
+    config: dict[str, Any],
+    base: str,
+    spec_id: str,
+) -> list[str]:
+    paths = changed_paths_since(root, base)
+    code_paths = [path for path in paths if is_code_path(path)]
+    if not code_paths:
+        return []
+    if spec_artifacts_changed(paths, spec_id):
+        return []
+    directory = spec_dir_for(root, config, spec_id)
+    if docs_only_change_records(directory):
+        return []
+    sample = ", ".join(code_paths[:3])
+    if len(code_paths) > 3:
+        sample += f"（另有 {len(code_paths) - 3} 个）"
+    return [
+        f"T-04 Spec {spec_id} 在 merge-base {base[:7]} 之后有代码改动"
+        f"（{sample}），但 docs/specs/{spec_id}/ 下没有 Spec 工件改动。"
+        "请任选其一闭环：(1) 补 Spec 工件：更新并提交 spec.md、design.md、"
+        "tasks.md 等；(2) 确认无行为变更时登记声明："
+        f'`python -m sdd change --spec {spec_id} --reason "无行为变更" '
+        "--docs-only`"
+    ]
 
 
 def missing_spec_commit_errors(
@@ -11773,10 +11848,20 @@ def hook_commit_msg(
     ):
         errors.append("Spec-Id 若存在必须且只能有一个合法值")
     commit_type = match.group("type") if match else ""
+    staged_code: list[str] = []
+    if (root / ".git").exists():
+        try:
+            staged_code = [
+                path
+                for path in staged_paths(root)
+                if is_code_path(path, include_tests=True)
+            ]
+        except SddError:
+            staged_code = []
     if commit_type == "docs" and task_ids:
         errors.append("文档 Commit 不得包含 Task-Id")
     if mode == "strict":
-        if commit_type in {"feat", "fix", "perf", "hotfix"} and len(task_ids) != 1:
+        if staged_code and len(task_ids) != 1:
             errors.append("代码 Commit 必须包含且只包含一个 Task-Id")
         if len(task_ids) > 1:
             errors.append("只能包含一个 Task-Id")

@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.15.3。
+> 文中文件路径默认相对仓库根目录。当前版本 0.15.4。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.15.3`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.15.4`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -441,7 +441,7 @@ python -m sdd init --target /path/to/repo
 
 `sdd init` 会把 `commit_msg_mode` 写进 `sdd/config.json`，可选值：
 
-- `strict`（默认，保持旧行为）：首行必须是 `%<工作项ID> <type>(<scope>): <描述>`；必须且只能有一个 `Spec-Id` trailer；`feat` / `fix` / `perf` / `hotfix` 代码提交还必须带一个 `Task-Id`。
+- `strict`（默认）：首行必须是 `%<工作项ID> <type>(<scope>): <描述>`；必须且只能有一个 `Spec-Id` trailer。是否属于代码提交按**实际改动文件**判断：`git diff-tree` 命中代码文件（含 `tests/` 下的测试代码）时，必须且只能带一个 `Task-Id`；`refactor` / `test` / `build` / `ci` 改到代码文件同样适用，纯文档改动不要求。`docs` 类型仍禁止 `Task-Id`。
 - `loose`：首行允许 `feat(nav): 修复导航` 这类 conventional commits，`%<工作项ID>` 前缀和 scope 都可省略；`Spec-Id`、`Task-Id` 可省略，但一旦出现仍会校验格式、Spec 目录、工作项一致性和 `tasks.md` 中的 Task。
 
 切换模式用幂等的 `sdd init --commit-msg-mode loose`；不传时已有仓库保留原值，缺失视为 `strict`，不会擅自改变行为。`loose` 只放宽本地 `commit-msg` 钩子；CI 的 `--check-git` 仍要求未合并 Spec 的提交带 `Spec-Id`。
@@ -453,7 +453,7 @@ python -m sdd init --target /path/to/repo
 `sdd init` 在 `.githooks/` 安装三条 hook：
 
 - `pre-commit`：检查暂存区里的 Spec 基础文件、重复版本文件、澄清标记、审批摘要和 change-set；
-- `commit-msg`：检查首行格式、`Spec-Id` / `Task-Id` trailer、Spec 目录与工作项一致性；
+- `commit-msg`：检查首行格式、`Spec-Id` / `Task-Id` trailer、Spec 目录与工作项一致性；`strict` 模式下用 `git diff --cached --name-only` 判断暂存区是否含代码文件，有代码就要求一个 `Task-Id`；
 - `pre-push`：推送前执行 `python -m sdd check --all --stage ci --check-git`，失败即阻断推送。它复用 CI 的工件/Gate 硬校验，不重复跑单测；单测仍由 `test_commands` 和 CI `test` job 负责，这样 pre-push 保持快速且与 CI 口径一致。
 
 三条 hook 每次放行或拦截都会向 `.sdd/runtime/hooks.log` 追加一行 TSV：
@@ -467,10 +467,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.15.3`、`git push origin v0.15.3`。
+2. 提交后打 tag 并推送：`git tag v0.15.4`、`git push origin v0.15.4`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.15.3 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.15.4 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
