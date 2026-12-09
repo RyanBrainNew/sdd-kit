@@ -113,6 +113,32 @@ class CliTest(unittest.TestCase):
         self.assertEqual(resumed["spec"], spec)
         self.assertEqual(resumed["next"]["action"], "write_spec")
 
+    def test_start_work_requires_submit_to_sync_feat_mapping(self):
+        started = self.start("srdcloud-553377", "订单取消")
+        spec = started["spec_id"]
+        done_when = started["work_order"]["next"]["done_when"]
+        self.assertIn("sdd submit", done_when)
+        self.assertIn("sdd index", done_when)
+
+        self.write_artifact(spec, "spec.md", SPEC_TEXT)
+        submitted = self.run_cli(
+            "submit",
+            "--spec",
+            spec,
+            "--artifact",
+            "spec.md",
+            "--file",
+            str(self.root / "docs" / "specs" / spec / "spec.md"),
+        )
+        self.assertTrue(submitted["ok"], submitted)
+
+        index = (self.root / "docs" / "prd-index.md").read_text(encoding="utf-8")
+        self.assertIn("## FEAT 映射", index)
+        self.assertIn(
+            f"| FEAT-001 | srdcloud-553377 | {spec} | FR-001 | AC-001-1 |",
+            index,
+        )
+
     def test_start_work_accepts_workflow(self):
         started = self.run_cli(
             "start-work",

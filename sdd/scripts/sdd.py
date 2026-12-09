@@ -99,7 +99,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.15.6"
+VERSION = "0.15.7"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
@@ -2524,12 +2524,10 @@ def spec_metadata_errors(
 
 def spec_scope_errors(text: str) -> list[str]:
     errors: list[str] = []
-    scope = section_body(text, ("范围声明", "Scope"))
-    in_scope = re.search(r"(?im)^\s*[-*]?\s*In-Scope\s*[：:]\s*(.+)$", scope)
-    out_scope = re.search(r"(?im)^\s*[-*]?\s*Out-of-Scope\s*[：:]\s*(.+)$", scope)
-    if not in_scope or is_placeholder_value(in_scope.group(1)):
+    values = scope_values(text)
+    if not values["in"]:
         errors.append("spec.md 的 In-Scope 未填写")
-    if not out_scope or is_placeholder_value(out_scope.group(1)):
+    if not values["out"]:
         errors.append("spec.md 的 Out-of-Scope 未填写")
     return errors
 
@@ -6630,8 +6628,10 @@ def build_next_action(
                 "prompt": "sdd/prompts/spec.md",
                 "artifact": f"{relative_dir}/spec.md",
                 "done_when": (
-                    "sdd check --stage spec 通过，然后运行 python -m sdd "
-                    "approve --request；展示口令并等待人类回复后执行 --confirm"
+                    f"运行 python -m sdd submit --artifact spec.md --file "
+                    f"{relative_dir}/spec.md（内部执行 sdd index 同步 FEAT 映射）；"
+                    "ok=true 后运行 python -m sdd approve --request，"
+                    "展示口令并等待人类回复后执行 --confirm"
                 ),
             }
         )
@@ -9575,6 +9575,37 @@ def append_to_section(
     return "\n".join(merged).rstrip() + "\n"
 
 
+def replace_section_body(
+    text: str, aliases: tuple[str, ...], content: str
+) -> str:
+    lines = text.splitlines()
+    wanted = {normalize_heading(alias) for alias in aliases}
+    start: Optional[int] = None
+    end = len(lines)
+    for index, line in enumerate(lines):
+        match = re.match(r"^\s*#{1,6}\s+(.*)$", line)
+        if not match:
+            continue
+        if start is None and normalize_heading(match.group(1)) in wanted:
+            start = index + 1
+            continue
+        if start is not None:
+            end = index
+            break
+    if start is None:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        return text + f"\n## {aliases[0]}\n\n{content.strip()}\n"
+    before = lines[:start]
+    after = lines[end:]
+    while before and not before[-1].strip():
+        before.pop()
+    while after and not after[0].strip():
+        after.pop(0)
+    merged = before + [""] + content.strip().splitlines() + [""] + after
+    return "\n".join(merged).rstrip() + "\n"
+
+
 def append_verification_evidence(
     directory: Path,
     title: str,
@@ -9590,6 +9621,120 @@ def append_verification_evidence(
         f"### {title}\n\n- At: {now()}\n\n{body.strip()}\n"
     )
     text = append_to_section(text, section, block)
+    write_text(path, text)
+
+
+def auto_fill_verification(
+    root: Path,
+    config: dict[str, Any],
+    directory: Path,
+    spec_id: str,
+) -> None:
+    path = directory / "verification.md"
+    text = read_text(path)
+    if not text:
+        return
+    text = TODO_RE.sub("", text)
+    text = re.sub(r"(?m)^\s*-\s*待填写\s*$", "", text)
+    text = re.sub(r"(?m)^\s*待填写。\s*$", "", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+
+    _, spec_acs = check_spec(read_text(directory / "spec.md"), spec_id)
+    records, _ = load_verification_evidence(directory)
+    run = latest_evidence_run(records)
+    all_ok = bool(run) and all(
+        record.get("exit_code") == 0 and not record.get("timed_out")
+        for record in run
+    )
+    failed = [
+        record
+        for record in run
+        if record.get("exit_code") != 0 or record.get("timed_out")
+    ]
+    tests_by_ac = report_test_index(root, config)
+    rows: list[str] = []
+    missing_tests: list[str] = []
+    for ac in spec_acs:
+        located = tests_by_ac.get(ac, [])
+        if located:
+            locations: list[str] = []
+            for record in located:
+                owner = str(record.get("class") or "")
+                name = str(record.get("name") or "")
+                selector = f"{owner}.{name}" if owner else name
+                locations.append(f"`{record.get('path')}::{selector}`")
+            evidence = "<br>".join(locations)
+        else:
+            missing_tests.append(ac)
+            evidence = "待确认：未找到含该 AC 的测试断言"
+        if failed:
+            result = "FAILED：测试命令未通过"
+        elif located:
+            result = "PASS（命令 exit=0）"
+        else:
+            result = "待确认"
+        rows.append(f"| {ac} | {evidence} | {result} |")
+    if not rows:
+        rows.append("| - | 信息不足：spec.md 没有 AC | 待确认 |")
+    ac_body = "\n".join(
+        ["| AC | 测试/证据 | 结果 |", "| --- | --- | --- |", *rows]
+    )
+
+    existing_results = section_body(text, ("结果", "Results"))
+    existing_results = re.sub(
+        r"(?m)^\s*待填写。\s*$", "", existing_results
+    ).strip()
+    existing_results = "\n".join(
+        line
+        for line in existing_results.splitlines()
+        if not line.strip().startswith("- 自动汇总：")
+    ).strip()
+    if failed:
+        failed_labels = []
+        for record in failed:
+            command = str(record.get("command") or "(empty)")
+            exit_value = (
+                "timeout"
+                if record.get("timed_out")
+                else record.get("exit_code")
+            )
+            failed_labels.append(f"`{command}`（exit {exit_value}）")
+        summary = (
+            f"- 自动汇总：{len(failed)} 个测试命令未通过："
+            + "、".join(failed_labels)
+        )
+    else:
+        summary = f"- 自动汇总：{len(run)} 个测试命令 exit=0"
+        if spec_acs:
+            summary += (
+                f"；AC 测试证据 {len(spec_acs) - len(missing_tests)}/"
+                f"{len(spec_acs)}"
+            )
+    results_body = summary
+    if existing_results:
+        results_body += "\n\n" + existing_results
+    text = replace_section_body(text, ("结果", "Results"), results_body)
+    text = replace_section_body(text, ("AC 覆盖", "AC Coverage"), ac_body)
+
+    reasons: list[str] = []
+    if not run:
+        reasons.append("没有可复验的命令证据")
+    if failed:
+        reasons.append(f"{len(failed)} 个测试命令未通过")
+    if missing_tests:
+        reasons.append(
+            "未找到含以下 AC 的测试断言：" + ", ".join(missing_tests)
+        )
+    if all_ok and not missing_tests:
+        conclusion = (
+            f"PASS：{len(run)} 个测试命令 exit=0，"
+            f"AC 测试证据 {len(spec_acs)}/{len(spec_acs)}。"
+        )
+    else:
+        conclusion = "FAILED：" + "；".join(reasons or ["验证未完成"]) + "。"
+    text = replace_section_body(
+        text, ("Gate 5 结论", "Gate 5 Result"), conclusion
+    )
     write_text(path, text)
 
 
@@ -10238,6 +10383,7 @@ def command_verify(
                 [f"测试命令失败（exit {exit_code}）：{command}"],
                 gate="G5",
             )
+    auto_fill_verification(root, config, directory, spec_id)
     print(f"[sdd] {spec_id} verify {'failed' if failed else 'passed'}")
     return 1 if failed else 0
 
@@ -10305,24 +10451,70 @@ def _report_section_lines(
     return _report_safe_lines(body, source)
 
 
-def _report_out_of_scope_lines(text: str, source: str) -> list[str]:
+SCOPE_VALUE_RE = re.compile(
+    r"(?i)^\s*(?:[-*]\s*)?(?:\*\*)?\s*(In|Out)(?:[- ]of)?[- ]Scope"
+    r"\s*(?:\*\*)?\s*[：:]\s*(.*)$"
+)
+OUT_SCOPE_ALT_RE = re.compile(r"(?i)Out-of-Scope|不在范围|非目标")
+
+
+def scope_values(text: str) -> dict[str, list[str]]:
     body = section_body(text, ("范围声明", "Scope"))
-    selected: list[str] = []
-    active = False
+    values: dict[str, list[str]] = {"in": [], "out": []}
+    active: Optional[str] = None
     for raw in body.splitlines():
         value = raw.strip()
-        if re.search(r"(?i)Out-of-Scope|不在范围|非目标", value):
-            active = True
+        if not value:
             continue
-        if active and re.match(
-            r"(?i)^[-*]\s*(In-Scope|在范围内)", value
-        ):
-            break
-        if active and value:
-            selected.append(value)
+        match = SCOPE_VALUE_RE.match(value)
+        if match:
+            active = "out" if match.group(1).lower() == "out" else "in"
+            inline = match.group(2).strip()
+            if inline and not is_placeholder_value(inline):
+                values[active].append(inline)
+            continue
+        if OUT_SCOPE_ALT_RE.search(value):
+            active = "out"
+            inline = re.sub(
+                r"(?i)^.*?(?:Out-of-Scope|不在范围|非目标)\s*[：:]?\s*",
+                "",
+                value,
+            ).strip()
+            if inline and not is_placeholder_value(inline):
+                values[active].append(inline)
+            continue
+        if value.startswith("#"):
+            active = None
+            continue
+        if active is None:
+            continue
+        bullet = re.match(r"^\s*(?:[-*]|\d+[.)])\s+(.*)$", value)
+        if bullet:
+            entry = bullet.group(1).strip()
+            if entry and not is_placeholder_value(entry):
+                values[active].append(entry)
+    return values
+
+
+def _report_scope_lines(text: str, source: str) -> list[str]:
+    values = scope_values(text)
+    lines: list[str] = []
+    if values["in"]:
+        lines.append("- In-Scope：" + "；".join(values["in"]))
+    if values["out"]:
+        lines.append("- Out-of-Scope：" + "；".join(values["out"]))
+    if not lines:
+        return _report_section_lines(text, ("范围声明", "Scope"), source)
+    return _report_safe_lines("\n".join(lines), source)
+
+
+def _report_out_of_scope_lines(text: str, source: str) -> list[str]:
+    selected = scope_values(text)["out"]
     if not selected:
         return [f"- 信息不足：`{source}` 未声明 Out-of-Scope。"]
-    return _report_safe_lines("\n".join(selected), source)
+    return _report_safe_lines(
+        "\n".join(f"- {value}" for value in selected), source
+    )
 
 
 def extract_ac_descriptions(text: str) -> dict[str, str]:
@@ -10438,11 +10630,7 @@ def _report_context_lines(context: dict[str, Any], level: int) -> list[str]:
         ]
     )
     if spec_text:
-        lines.extend(
-            _report_section_lines(
-                spec_text, ("范围声明", "Scope"), f"{relative_dir}/spec.md"
-            )
-        )
+        lines.extend(_report_scope_lines(spec_text, f"{relative_dir}/spec.md"))
     else:
         lines.append(
             f"- 信息不足：未找到 `{relative_dir}/spec.md` 或内容为空，无法关联 Spec/AC。"
