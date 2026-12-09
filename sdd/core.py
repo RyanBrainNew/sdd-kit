@@ -408,8 +408,18 @@ class Workspace:
         if not specs:
             return {
                 "project": self.project_id,
+                "ok": True,
+                "spec": None,
+                "state": None,
+                "errors": [],
                 "specs": [],
                 "action": "create_spec",
+                "next": {
+                    "action": "create_spec",
+                    "kind": "work_item",
+                    "submit_with": "sdd start-work",
+                    "command": "python -m sdd start-work --work-item <work-item> --json",
+                },
                 "start_with": "sdd start-work",
                 "guidance": (
                     "No active spec. Ask for the work item once, then run "
@@ -422,8 +432,12 @@ class Workspace:
             }
         return {
             "project": self.project_id,
+            "ok": True,
             "spec": None,
+            "state": None,
+            "errors": [],
             "action": "select_spec",
+            "next": {"action": "select_spec", "kind": "selection"},
             "specs": specs,
             "guidance": (
                 "Multiple specs exist and this session has no valid pointer. "
@@ -450,8 +464,10 @@ class Workspace:
             pointer = {"found": True, "valid": True, "stale": False, "pointer": self.bind_session(spec)}
         return {
             "project": self.project_id,
+            "ok": True,
             "spec": spec,
             "state": status.get("state", {}).get("state"),
+            "errors": [],
             "status": status,
             "next": next_action,
             "context": self.context(spec, max_chars),
@@ -731,6 +747,9 @@ class Workspace:
         if next_action.get("action") != "implement_task":
             return {
                 "ok": False,
+                "spec": spec,
+                "state": next_action.get("state"),
+                "task": task,
                 "errors": [
                     f"current action is {next_action.get('action')}; expected implement_task"
                 ],
@@ -740,6 +759,9 @@ class Workspace:
         if next_action.get("task") != task:
             return {
                 "ok": False,
+                "spec": spec,
+                "state": next_action.get("state"),
+                "task": task,
                 "errors": [
                     f"current task is {next_action.get('task')}; cannot complete {task}"
                 ],
@@ -755,19 +777,26 @@ class Workspace:
                 commit=commit,
             )
         except SddCommandError as exc:
+            next_action = self._agent_next(spec)
             return {
                 "ok": False,
+                "spec": spec,
+                "state": next_action.get("state"),
                 "task": task,
                 "errors": [str(exc)],
-                "next": self._agent_next(spec),
+                "next": next_action,
                 "session": self.session_info(),
             }
         self.bind_session(spec)
+        next_action = self._agent_next(spec)
         payload = {
             "ok": True,
+            "spec": spec,
+            "state": next_action.get("state"),
+            "errors": [],
             "task": task,
             "completed": True,
-            "next": self._agent_next(spec),
+            "next": next_action,
             "human_checkpoint": self._human_checkpoint(spec),
             "session": self.session_info(),
         }
@@ -822,6 +851,8 @@ class Workspace:
         result = self._run(args, accept_exit=(0, 1))
         payload = self._json(result)
         payload["exit_code"] = result.returncode
+        payload.setdefault("kind", "check")
+        payload.setdefault("stage", stage)
         return payload
 
     def index(self, spec: str) -> dict[str, Any]:
@@ -911,7 +942,14 @@ class Workspace:
 
     def start(self, spec: str, task: str) -> dict[str, Any]:
         result = self._run(["start", "--spec", spec, "--task", task])
-        return {"project": self.project_id, "spec": spec, "stdout": result.stdout.strip()}
+        return {
+            "project": self.project_id,
+            "ok": True,
+            "spec": spec,
+            "task": task,
+            "errors": [],
+            "stdout": result.stdout.strip(),
+        }
 
     def complete(
         self,
@@ -932,11 +970,15 @@ class Workspace:
         if approver:
             args.extend(["--approver", approver])
         result = self._run(args)
+        next_action = self._agent_next(spec)
         return {
             "project": self.project_id,
+            "ok": True,
             "spec": spec,
+            "state": next_action.get("state"),
+            "errors": [],
             "stdout": result.stdout.strip(),
-            "next": self._agent_next(spec),
+            "next": next_action,
         }
 
     def verify(
@@ -1024,14 +1066,20 @@ class Workspace:
         if request or confirm:
             payload = self._json(result)
             payload.setdefault("spec", resolved)
-            payload["next"] = self._agent_next(resolved)
+            next_action = self._agent_next(resolved)
+            payload.setdefault("state", next_action.get("state"))
+            payload.setdefault("errors", [])
+            payload["next"] = next_action
             payload["session"] = self.session_info()
             return payload
+        next_action = self._agent_next(resolved)
         return {
             "ok": True,
             "spec": resolved,
+            "state": next_action.get("state"),
+            "errors": [],
             "stdout": result.stdout.strip(),
-            "next": self._agent_next(resolved),
+            "next": next_action,
             "session": self.session_info(),
         }
 

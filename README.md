@@ -8,7 +8,7 @@
 Agent 按 `next.action` 推进，CLI 在每次提交时校验，CI 做最终硬校验。人只在两个判断点回终端：确认 Spec，确认交付。
 
 [![tests](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/RyanBrainNew/sdd-kit/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-0.15.7-5ee7a8)
+![version](https://img.shields.io/badge/version-0.15.8-5ee7a8)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
 ![license](https://img.shields.io/badge/license-Apache--2.0-5ee7a8)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-5ee7a8)](https://ryanbrainnew.github.io/sdd-kit/)
@@ -209,8 +209,8 @@ Agent 每次读取 `next.action`、`next.submit_with` 和 `next.human_checkpoint
 旧版初始化的仓库直接执行 `sdd upgrade`：比较仓库与 CLI 版本后覆盖 `sdd/` 核心和三条 hooks，补齐 config 缺失字段，重排 AGENTS 托管块并刷新 agent 入口；`docs/specs/`、`sdd/reports/`、`.sdd/runtime/` 和用户配置保留。先 `sdd upgrade --dry-run` 看文件清单，再执行 `sdd upgrade`；同版本重复执行无改动，仓库版本更高会拒绝。
 
 升级会覆盖 `.githooks/` 和核心文件，先提交或 stash 当前改动；回滚用 `git restore sdd .githooks AGENTS.md .gitignore docs/prd-index.md`，或 revert 升级提交后重跑 `sdd manifest --write`。推广步骤见 [ADOPTION.md](ADOPTION.md)。
-## 当前版本 0.15.7
-0.15.7 修复三个自动生成物问题：PR_BODY 统一解析 `Out-of-Scope`，不再误报信息不足；`sdd verify` 自动填好 AC 覆盖表、结果和 Gate 5 结论，验证通过后可直接 `complete`；`next.done_when` 明确要求通过 `sdd submit`（内部执行 `sdd index`）同步 FEAT 映射。
+## 当前版本 0.15.8
+0.15.8 统一 CLI 输出与 JSON 信封：#95 修复 `check` 非 JSON 模式只打印空 `Spec/State/Next` 的问题，成功时输出 `check passed`，失败时逐条打印 errors 并返回非零；补齐 `sdd start` 兼容命令，让任务卡片里的 In Progress 步骤可以直接执行；`approve`、`submit-task`、`complete`、`resume` 统一返回 `{ok, spec, state, errors, next}`，空仓库 `resume` 同时提供 `next.action=create_spec`。0.15.7 修复三个自动生成物问题：PR_BODY 统一解析 `Out-of-Scope`，不再误报信息不足；`sdd verify` 自动填好 AC 覆盖表、结果和 Gate 5 结论，验证通过后可直接 `complete`；`next.done_when` 明确要求通过 `sdd submit`（内部执行 `sdd index`）同步 FEAT 映射。
 0.15.6 补齐 PRD 追溯索引的 FEAT 链接片段校验：映射定位串里的 `#FEAT-xxx` 必须与同一行 FEAT 列精确相等，多个不同片段、渲染锚点（如 `#feat-001-用户登录`）、大小写或后缀不一致都会阻断并指出行号与原文；`source: repo` 模式还要求 `docs/prd.md` 存在对应 FEAT 标题或锚点，未写片段的行保持原行为。0.15.5 修复阶段化提交与证据入库：#92 允许 `sdd init` 后首笔不带 Spec-Id 的 bootstrap 提交，Spec 单文件提交不再要求 design/tasks 同时暂存，Tasks 阶段允许引用计划中的测试（测试定义改在 G4/verify 校验）；#93 在 `submit` / `verify` / `complete` 后打印需要 `git add` 的路径清单，并把 `docs/specs/**/state.json`、`workflow.json` 加入 Git 白名单。0.15.4 补齐代码提交与 Spec 联动校验：代码提交不再只看 commit type，而是按实际改动文件判断，`refactor` / `test` / `build` / `ci` 改到代码文件时同样要求且只允许一个 `Task-Id`，纯文档提交不误伤；CI 的 `--check-git` 在代码改动但 Spec 工件未动且无 `docs-only` 声明时阻断，并给出补 Spec 或登记无行为变更的具体命令。0.15.3 修复 Windows PowerShell 5.1 的 `-TimeoutSec` 只覆盖响应头、慢速响应体仍会挂起的问题：下载改用 `curl` 的 `--max-time` 强制总预算，并补充慢速 body 回归测试。0.15.2 修复 Windows 安装器默认下载路径在弱网下无限挂起：所有 HTTP 下载带 60 秒总超时和有限重试，失败时输出 URL、耗时、错误类型以及 `-SourcePath` / 代理网络提示，并清理临时文件；超时不会回退到 `main`。可用 `-TimeoutSec` / `SDD_DOWNLOAD_TIMEOUT` 和 `-MaxAttempts` / `SDD_DOWNLOAD_ATTEMPTS` 覆盖默认值。
 0.15.1 新增 `sdd doctor` 的 `stale-specs` 检查：对 `PR_READY` 且记录了 `pr_url` 的 Spec 用 `gh` 核对 PR；已合并却未回写的给出对话口令与 `--human` 两种补签命令，`gh` 不可用/未登录/网络失败只降级 warning，不误报 error。`check --check-git` 的“没有 Spec-Id commit”报错也会提示先确认该 Spec 的 PR 是否已合并。0.15.0 新增 `approve` / `merge` 一次性口令：Agent 在人工 Gate 展示范围摘要、口令和有效期，人在对话里回复口令即可完成确认；口令绑定当前 `spec.md` / `PR_BODY.md` 摘要，默认 30 分钟、单次有效，过期、重复、错 Spec/Gate 或摘要变化都会拒绝，旧 `--human` 路径保留。0.14.8 修复 CI 浅克隆导致 Spec PR 在 `PR_READY` 必红：test job 检出完整历史以计算 merge-base，缺基线错误补充 `fetch-depth: 0` 提示，`--check-git` 的校验强度不变。0.14.7 新增 `sdd upgrade`：一次性升级 0.11.x/0.12.x 初始化的仓库，比较版本后覆盖核心与 hooks、补齐 config、重排 AGENTS 托管块并刷新 agent 入口，支持 `--dry-run`、同版本幂等和高版本拒绝。0.14.6 新增 `sdd init --agents`：无 agent 目录的仓库也能显式安装 skill 与 `/sdd` 入口；未传时按 `CODEX_THREAD_ID`、Claude Code、Cursor 环境变量探测，仍无命中则明确提示“未检测到 agent 目录，未安装 /sdd”并给出补装命令。0.14.5 修复安装版入口被仓库旧 `sdd/` 遮蔽：Windows、PowerShell 与 POSIX shim 统一通过 `sdd/launcher.py` 隔离 CWD、优先运行安装版，并在仓库 `sdd/VERSION` 不一致时向 stderr 输出一行升级提示；`sdd doctor` 同时报告实际运行版本与来源。0.14.4 新增测试 AC 装饰器：`from sdd.testing import ac`，`check` / `trace` 通过 AST 识别 `@ac("AC-...")` 并要求每个 AC 至少一条标记测试，旧注释/docstring 字面量保留为 legacy warning。0.14.3 补齐嵌入校验：`sdd init` 新增 `pre-push`，三条 hook 写 `.sdd/runtime/hooks.log` 拦截记录，`sdd doctor` 增加 `pre-push` 与日志提示，CI 增加并行 bandit security job。0.14.2 新增多仓 M-01：`repos.yaml` schema、`sdd repos check` 六条规则、跨仓 `Change-Set` trailer、`sdd init --multi-repo` 模板与 `sdd doctor` 多仓 warning。0.14.1 让 `sdd report` 生成四段式证据正文：命令只取自 `verification-evidence.jsonl`，缺 Spec、缺测试或缺证据时显式写“信息不足/未验证”，并保留 T-02 的 Spec 文件、Spec Item 和 AC 验证清单。
 
@@ -314,6 +314,6 @@ Copyright 2026 RyanBrainNew
 ---
 <div align="center">
 
-**SDD Kit 0.15.7** · 把 SDD 装进仓库
+**SDD Kit 0.15.8** · 把 SDD 装进仓库
 
 </div>

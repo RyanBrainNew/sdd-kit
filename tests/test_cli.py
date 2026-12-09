@@ -68,6 +68,31 @@ class CliTest(unittest.TestCase):
             payload = {"raw": result.stdout, "stderr": result.stderr}
         return payload
 
+    def run_cli_raw(self, *args, session="session-a", expect=0):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "sdd",
+                "--root",
+                str(self.root),
+                "--session-key",
+                session,
+                *args,
+            ],
+            cwd=KIT_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(
+            result.returncode,
+            expect,
+            msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        return result
+
     def start(self, work_item, title, session="session-a", domain="ORDER"):
         return self.run_cli(
             "start-work",
@@ -84,6 +109,67 @@ class CliTest(unittest.TestCase):
         path = self.root / "docs" / "specs" / spec / name
         path.write_text(text.replace("SPEC-ORDER-001", spec), encoding="utf-8")
 
+    def prepare_design_ready(self):
+        started = self.start("srdcloud-553377", "订单取消")
+        spec = started["spec_id"]
+        self.write_artifact(spec, "spec.md", SPEC_TEXT)
+        self.run_cli(
+            "submit",
+            "--spec",
+            spec,
+            "--artifact",
+            "spec.md",
+            "--file",
+            str(self.root / "docs" / "specs" / spec / "spec.md"),
+        )
+        self.run_cli(
+            "approve", "--spec", spec, "--human", "--evidence", "需求已确认"
+        )
+        self.write_artifact(spec, "design.md", DESIGN_TEXT)
+        self.run_cli(
+            "submit",
+            "--spec",
+            spec,
+            "--artifact",
+            "design.md",
+            "--file",
+            str(self.root / "docs" / "specs" / spec / "design.md"),
+        )
+        return spec
+
+    def prepare_tasks_ready(self):
+        spec = self.prepare_design_ready()
+        self.write_artifact(spec, "tasks.md", TASKS_TEXT)
+        tasks = self.run_cli(
+            "submit",
+            "--spec",
+            spec,
+            "--artifact",
+            "tasks.md",
+            "--file",
+            str(self.root / "docs" / "specs" / spec / "tasks.md"),
+        )
+        self.assertEqual(tasks["next"]["action"], "implement_task")
+        return spec
+
+    def assert_envelope(self, payload, *, ok, spec, state, next_action=None):
+        for key in ("ok", "spec", "state", "errors", "next"):
+            self.assertIn(key, payload)
+        self.assertIsInstance(payload["ok"], bool)
+        self.assertEqual(payload["ok"], ok)
+        if spec is None:
+            self.assertIsNone(payload["spec"])
+        else:
+            self.assertEqual(payload["spec"], spec)
+        if state is None:
+            self.assertIsNone(payload["state"])
+        else:
+            self.assertEqual(payload["state"], state)
+        self.assertIsInstance(payload["errors"], list)
+        self.assertIsInstance(payload["next"], dict)
+        if next_action is not None:
+            self.assertEqual(payload["next"].get("action"), next_action)
+
     def test_verify_command_is_exposed(self):
         result = subprocess.run(
             [sys.executable, "-m", "sdd", "--help"],
@@ -95,6 +181,181 @@ class CliTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("verify", result.stdout)
+
+    def test_check_without_json_reports_pass_and_failure(self):
+        passed = self.run_cli_raw("check", "--all", "--stage", "ci")
+        self.assertIn("[sdd] check passed (stage=ci)", passed.stdout)
+        self.assertNotIn("Spec:   -", passed.stdout)
+
+        started = self.start("srdcloud-553377", "订单取消")
+        failed = self.run_cli_raw(
+            "check", "--spec", started["spec_id"], "--stage", "spec", expect=1
+        )
+        self.assertIn("[sdd] check failed (stage=spec)", failed.stdout)
+        self.assertRegex(failed.stdout, r"(?m)^- ")
+
+    def test_start_command_is_available_and_marks_task_in_progress(self):
+        help_result = subprocess.run(
+            [sys.executable, "-m", "sdd", "--help"],
+            cwd=KIT_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(help_result.returncode, 0)
+        self.assertIn("start", help_result.stdout)
+        self.assertIn(
+            "python -m sdd start --task T-xxx",
+            (KIT_ROOT / "sdd" / "prompts" / "task.md").read_text(encoding="utf-8"),
+        )
+
+        spec = self.prepare_tasks_ready()
+        started = self.run_cli("start", "--spec", spec, "--task", "T-001")
+        self.assert_envelope(
+            started,
+            ok=True,
+            spec=spec,
+            state="IMPLEMENTING",
+            next_action="implement_task",
+        )
+        board = self.run_cli("board")
+        item = next(item for item in board["specs"] if item["spec"] == spec)
+        self.assertEqual(item["tasks"][0]["status"], "In Progress")
+
+    def test_resume_empty_repo_returns_next_create_spec_envelope(self):
+        payload = self.run_cli("resume")
+        self.assert_envelope(
+            payload,
+            ok=True,
+            spec=None,
+            state=None,
+            next_action="create_spec",
+        )
+        self.assertEqual(payload["action"], "create_spec")
+
+        failed = self.run_cli(
+            "resume", "--spec", "SPEC-ORDER-999", expect=2
+        )
+        self.assert_envelope(
+            failed,
+            ok=False,
+            spec="SPEC-ORDER-999",
+            state=None,
+        )
+        self.assertTrue(failed["errors"])
+
+    def test_approve_envelope_success_and_failure(self):
+        started = self.start("srdcloud-553377", "订单取消")
+        spec = started["spec_id"]
+        failed = self.run_cli(
+            "approve",
+            "--spec",
+            spec,
+            "--human",
+            "--evidence",
+            "需求已确认",
+            expect=2,
+        )
+        self.assert_envelope(
+            failed, ok=False, spec=spec, state="DRAFT", next_action="write_spec"
+        )
+        self.assertTrue(failed["errors"])
+
+        self.write_artifact(spec, "spec.md", SPEC_TEXT)
+        requested = self.run_cli("approve", "--spec", spec, "--request")
+        self.assert_envelope(
+            requested, ok=True, spec=spec, state="DRAFT", next_action="write_spec"
+        )
+        self.assertIn("instruction", requested)
+
+        approved = self.run_cli(
+            "approve", "--spec", spec, "--human", "--evidence", "需求已确认"
+        )
+        self.assert_envelope(
+            approved,
+            ok=True,
+            spec=spec,
+            state="SPEC_READY",
+            next_action="write_design",
+        )
+
+    def test_submit_task_envelope_success_and_failure(self):
+        spec = self.prepare_tasks_ready()
+        failed = self.run_cli(
+            "submit-task",
+            "--spec",
+            spec,
+            "--task",
+            "T-999",
+            "--evidence",
+            "not run",
+            expect=1,
+        )
+        self.assert_envelope(
+            failed,
+            ok=False,
+            spec=spec,
+            state="IMPLEMENTING",
+            next_action="implement_task",
+        )
+        self.assertTrue(failed["errors"])
+
+        (self.root / "tests" / "test_status.py").write_text(
+            "import unittest\n\n"
+            "class StatusTest(unittest.TestCase):\n"
+            "    def test_cancel_pending_order(self):\n"
+            "        # [AC-001-1]\n"
+            "        self.assertTrue(True)\n",
+            encoding="utf-8",
+        )
+        submitted = self.run_cli(
+            "submit-task",
+            "--spec",
+            spec,
+            "--task",
+            "T-001",
+            "--evidence",
+            "python -m unittest tests.test_status: 1 passed",
+            "--commit",
+            "abc1234",
+        )
+        self.assert_envelope(
+            submitted,
+            ok=True,
+            spec=spec,
+            state="VERIFYING",
+            next_action="run_verification",
+        )
+        self.assertTrue(submitted["completed"])
+
+    def test_complete_envelope_success_and_failure(self):
+        spec = self.prepare_design_ready()
+        self.write_artifact(spec, "tasks.md", TASKS_TEXT)
+        completed = self.run_cli(
+            "complete", "--spec", spec, "--evidence", "tasks 完成"
+        )
+        self.assert_envelope(
+            completed,
+            ok=True,
+            spec=spec,
+            state="TASKS_READY",
+            next_action="start_implementation",
+        )
+
+        draft = self.start("srdcloud-553378", "订单改址")
+        draft_spec = draft["spec_id"]
+        failed = self.run_cli(
+            "complete", "--spec", draft_spec, "--evidence", "提前完成", expect=2
+        )
+        self.assert_envelope(
+            failed,
+            ok=False,
+            spec=draft_spec,
+            state="DRAFT",
+            next_action="write_spec",
+        )
+        self.assertTrue(failed["errors"])
 
     def test_start_work_binds_session_and_resume_restores_it(self):
         started = self.start("srdcloud-553377", "订单取消")
