@@ -8,3 +8,5 @@ venv/
 .sdd/runtime/approvals/
 .sdd-allocations.json
 .sdd-allocations.lock
+!docs/specs/**/state.json
+!docs/specs/**/workflow.json

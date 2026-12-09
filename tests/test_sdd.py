@@ -3284,11 +3284,11 @@ class CommitMessageModeTests(SddFlowBase):
 
     def test_strict_mode_regression_rejects_conventional_header(self):
         self.set_mode("strict")
+        self.new_spec()
 
         rejected = self.check_message("feat(nav): 修复导航\n", 1)
 
         self.assertIn("首行必须匹配", rejected.stderr)
-        self.new_spec()
         self.approve_valid_spec()
         self.check_message(
             "%srdcloud-553377 feat(order): 实现订单取消\n\n"

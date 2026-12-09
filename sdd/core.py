@@ -273,6 +273,52 @@ class Workspace:
             items.append(item)
         return items
 
+    def git_evidence_paths(self, spec: str) -> list[str]:
+        """Return changed SDD evidence paths that still need ``git add``."""
+        if not (self.root / ".git").exists() or not spec:
+            return []
+        config = self.config
+        spec_root = str(config.get("spec_root") or "docs/specs")
+        report_root = str(config.get("report_root") or "sdd/reports")
+        prd_index = str(config.get("prd_index") or "docs/prd-index.md")
+        targets = (
+            f"{spec_root.rstrip('/')}/{spec}",
+            f"{report_root.rstrip('/')}/{spec}",
+            prd_index,
+            "sdd/config.json",
+        )
+        result = subprocess.run(
+            [
+                "git",
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if result.returncode != 0:
+            return []
+        paths: list[str] = []
+        for line in result.stdout.splitlines():
+            raw = line[3:].strip() if len(line) > 3 else ""
+            if " -> " in raw:
+                raw = raw.split(" -> ", 1)[1].strip()
+            if raw.startswith('"') and raw.endswith('"'):
+                raw = raw[1:-1]
+            path = raw.replace("\\", "/")
+            if not path:
+                continue
+            if any(
+                path == target or path.startswith(target.rstrip("/") + "/")
+                for target in targets
+            ):
+                paths.append(path)
+        return sorted(dict.fromkeys(paths))
+
     def board(self) -> dict[str, Any]:
         """Return a Spec Kitty-style read-only board for specs and tasks."""
         payload = self._json(self._run(["board", "--json"]))

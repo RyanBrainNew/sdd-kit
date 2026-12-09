@@ -2,9 +2,9 @@ import subprocess
 import unittest
 
 try:
-    from tests.test_sdd import SPEC_ID, SddFlowBase
+    from tests.test_sdd import SPEC_ID, SPEC_TEXT, SddFlowBase
 except ImportError:  # pragma: no cover - unittest discover
-    from test_sdd import SPEC_ID, SddFlowBase
+    from test_sdd import SPEC_ID, SPEC_TEXT, SddFlowBase
 
 
 class HookLogTests(SddFlowBase):
@@ -78,6 +78,31 @@ class HookLogTests(SddFlowBase):
         self.assertEqual(records[-1][1], "commit-msg")
         self.assertEqual(records[-1][2], "block")
         self.assertIn("首行必须匹配", records[-1][3])
+
+    def test_bootstrap_commit_passes_before_first_spec(self):
+        self.run_sdd("init", "--hooks")
+        message = self.root / "message.txt"
+        message.write_text("chore(sdd): bootstrap\n", encoding="utf-8")
+        passed = self.run_sdd(
+            "hook", "commit-msg", "--message-file", str(message)
+        )
+        self.assertIn("bootstrap", passed.stdout)
+
+        self.new_spec()
+        blocked = self.run_sdd(
+            "hook", "commit-msg", "--message-file", str(message), expect=1
+        )
+        self.assertIn("Spec-Id", blocked.stderr)
+
+    def test_spec_only_commit_does_not_require_design_or_tasks_staged(self):
+        self.new_spec()
+        self.write(f"docs/specs/{SPEC_ID}/spec.md", SPEC_TEXT)
+        self.git("add", f"docs/specs/{SPEC_ID}/spec.md")
+        self.run_sdd("hook", "pre-commit")
+        staged = self.git(
+            "diff", "--cached", "--name-only"
+        ).stdout.splitlines()
+        self.assertEqual(staged, [f"docs/specs/{SPEC_ID}/spec.md"])
 
     def test_pre_push_passes_without_specs(self):
         self.run_sdd("hook", "pre-push")

@@ -656,8 +656,15 @@ class OrderServiceTest(unittest.TestCase):
             1,
         )
         tasks_path.write_text(tasks, encoding="utf-8")
+        planned = self.run_json(
+            "check", "--spec", spec_id, "--stage", "tasks", "--json"
+        )
+        self.assertFalse(
+            any("testDoesNotExist" in error for error in planned["errors"]),
+            planned["errors"],
+        )
         missing = self.run_json(
-            "check", "--spec", spec_id, "--stage", "tasks", "--json", expect=1
+            "check", "--spec", spec_id, "--stage", "verify", "--json", expect=1
         )
         self.assertTrue(
             any("testDoesNotExist" in error for error in missing["errors"]),

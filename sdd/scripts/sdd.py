@@ -99,7 +99,7 @@ try:
 except ImportError:  # pragma: no cover - package import fallback
     from . import repos as multi_repo
 
-VERSION = "0.15.4"
+VERSION = "0.15.5"
 EVENT_SCHEMA = 2
 HOOK_NAMES = ("pre-commit", "commit-msg", "pre-push")
 HOOK_LOG_RELATIVE = ".sdd/runtime/hooks.log"
@@ -1891,6 +1891,16 @@ def spec_dir_for(root: Path, config: dict[str, Any], spec_id: str) -> Path:
     return spec_root(root, config) / spec_id
 
 
+def has_any_spec(root: Path, config: dict[str, Any]) -> bool:
+    base = spec_root(root, config)
+    if not base.is_dir():
+        return False
+    return any(
+        item.is_dir() and (item / "state.json").is_file()
+        for item in base.iterdir()
+    )
+
+
 def resolve_spec(
     root: Path, config: dict[str, Any], requested: Optional[str]
 ) -> tuple[str, Path, dict[str, Any]]:
@@ -2645,6 +2655,7 @@ def check_tasks(
     spec_acs: list[str],
     config: Optional[dict[str, Any]] = None,
     root: Optional[Path] = None,
+    verify_test_definitions: bool = False,
 ) -> list[str]:
     errors: list[str] = []
     required = (
@@ -2666,7 +2677,7 @@ def check_tasks(
         errors.append("tasks.md 没有任务；请填写公司任务表格")
         return errors
     errors.extend(task_table_error(tasks, spec_acs, config or {}))
-    if root is not None:
+    if root is not None and verify_test_definitions:
         test_files = collect_test_files(root, config or {})
         definitions = scan_test_definitions(
             [
@@ -2691,6 +2702,23 @@ def check_tasks(
     if not re.search(r"(?im)^\s*```mermaid", section_body(text, ("依赖图", "Dependency Graph"))):
         errors.append("tasks.md 的依赖图像缺少 Mermaid 图")
     return errors
+
+
+def task_test_definition_errors(
+    root: Path, config: dict[str, Any], tasks_text: str
+) -> list[str]:
+    test_files = collect_test_files(root, config)
+    definitions = scan_test_definitions(
+        [
+            (path.relative_to(root).as_posix(), read_text(path))
+            for path in test_files
+        ]
+    )
+    return test_reference_errors(
+        tasks_text,
+        definitions,
+        test_files_present=bool(test_files),
+    )
 
 
 def unquote_field(value: str) -> str:
@@ -5426,6 +5454,7 @@ def run_checks(
                 spec_acs,
                 config,
                 root if not legacy_merged else None,
+                verify_test_definitions=stage in {"verify", "ci"},
             )
         )
         errors.extend(check_knowledge_assets(root))
@@ -9555,6 +9584,9 @@ def command_complete(
             errors.extend(task_table_error(tasks, check_spec(
                 read_text(directory / "spec.md"), spec_id
             )[1], config))
+            errors.extend(
+                task_test_definition_errors(root, config, updated)
+            )
             contexts = waiver_contexts(directory, "tasks")
             blocking, waived = partition_waived_errors(
                 errors,
@@ -9801,6 +9833,11 @@ def command_complete(
             task["id"] for task in tasks if task["id"] not in verification_text
         ]
         errors, _ = run_checks(root, config, directory, state, "tasks")
+        errors.extend(
+            task_test_definition_errors(
+                root, config, read_text(directory / "tasks.md")
+            )
+        )
         if missing_evidence:
             errors.append("以下 Task 没有验证证据：" + ", ".join(missing_evidence))
         contexts = waiver_contexts(directory, "tasks")
@@ -11765,15 +11802,12 @@ def hook_pre_commit(
         check_errors, _ = check_spec(text, spec_id)
         errors.extend(f"{path}: {error}" for error in check_errors)
         for required in ("design.md", "tasks.md"):
-            target = str(Path(path).parent / required).replace("\\", "/")
-            result = subprocess.run(
-                ["git", "cat-file", "-e", f":{target}"],
-                cwd=root,
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                errors.append(f"暂存区缺少基础文件：{target}")
+            target = root / Path(path).parent / required
+            if not target.is_file():
+                errors.append(
+                    "工作区缺少基础文件："
+                    + target.relative_to(root).as_posix()
+                )
     for path in paths:
         if path.startswith("docs/specs/") and path.endswith(".md"):
             text = git_show(root, path)
@@ -11827,10 +11861,12 @@ def hook_commit_msg(
     mode = str(config.get("commit_msg_mode") or "strict").strip().lower()
     if mode not in {"strict", "loose"}:
         mode = "strict"
-    pattern = COMMIT_HEADER_RE if mode == "strict" else LOOSE_COMMIT_HEADER_RE
+    bootstrap = not has_any_spec(root, config)
+    strict_header = mode == "strict" and not bootstrap
+    pattern = COMMIT_HEADER_RE if strict_header else LOOSE_COMMIT_HEADER_RE
     match = pattern.match(header)
     if not match:
-        if mode == "strict":
+        if strict_header:
             errors.append("首行必须匹配 %<工作项ID> <type>(<scope>): <描述>")
         else:
             errors.append(
@@ -11841,7 +11877,7 @@ def hook_commit_msg(
     task_ids = re.findall(r"(?im)^Task-Id:\s*(T-[A-Za-z0-9_-]+)\s*$", text)
     spec_lines = re.findall(r"(?im)^Spec-Id:\s*(.*?)\s*$", text)
     task_lines = re.findall(r"(?im)^Task-Id:\s*(.*?)\s*$", text)
-    if mode == "strict" and len(spec_ids) != 1:
+    if strict_header and len(spec_ids) != 1:
         errors.append("必须包含且只包含一个合法 Spec-Id Trailer")
     if mode == "loose" and spec_lines and (
         len(spec_lines) != 1 or len(spec_ids) != 1
@@ -11860,7 +11896,7 @@ def hook_commit_msg(
             staged_code = []
     if commit_type == "docs" and task_ids:
         errors.append("文档 Commit 不得包含 Task-Id")
-    if mode == "strict":
+    if strict_header:
         if staged_code and len(task_ids) != 1:
             errors.append("代码 Commit 必须包含且只包含一个 Task-Id")
         if len(task_ids) > 1:
@@ -11896,6 +11932,11 @@ def hook_commit_msg(
         for error in errors:
             print(f"[SDD-COMMIT][BLOCK] {error}", file=sys.stderr)
         return 1, hook_reason_summary(errors)
+    if bootstrap:
+        print(
+            "[SDD-COMMIT][INFO] 仓库还没有 Spec；本笔 bootstrap 提交"
+            "允许不带 Spec-Id（首个 Spec 创建后恢复 strict 校验）"
+        )
     print("[SDD-COMMIT][PASS] commit message 检查通过")
     return 0, "commit message 检查通过"
 

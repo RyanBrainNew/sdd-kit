@@ -50,6 +50,8 @@ def _print_human(payload: dict[str, Any]) -> None:
                 )
             for item in payload.get("notices", []):
                 print(f"[sdd] {item}")
+            if payload.get("bootstrap_notice"):
+                print(f"[sdd] {payload['bootstrap_notice']}")
             for item in payload.get("preserved", []):
                 print(f"[sdd] kept existing {item}")
             for item in payload.get("warnings", []):
@@ -457,6 +459,10 @@ def _emit(args: argparse.Namespace, payload: dict[str, Any]) -> None:
         )
     else:
         _print_human(payload)
+        command = payload.get("git_add_command")
+        if command:
+            print("[sdd] 以下 SDD 证据尚未暂存，请执行：")
+            print(f"[sdd]   {command}")
 
 
 def _read_content(args: argparse.Namespace) -> str:
@@ -789,13 +795,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("verify", help="run test commands and record evidence")
     p.add_argument("--spec")
-    p.add_argument("--command", action="append", default=[])
+    p.add_argument("--command", dest="commands", action="append", default=[])
     p.add_argument("--json", action="store_true")
     p.set_defaults(
         func=lambda a, w: _verify_payload(
             w,
             a.spec or w._resolve_current_spec(),
-            a.command or [],
+            a.commands or [],
         )
     )
 
@@ -1237,6 +1243,22 @@ def main(argv: list[str] | None = None) -> int:
             payload = {"ok": True}
         if not isinstance(payload, dict):
             payload = {"ok": True, "result": payload}
+        if args.command in {"submit", "submit-task", "verify", "complete"}:
+            spec = (
+                payload.get("spec")
+                or payload.get("spec_id")
+                or getattr(args, "spec", None)
+            )
+            if not spec:
+                try:
+                    spec = workspace._resolve_current_spec()
+                except ValueError:
+                    spec = None
+            if spec:
+                paths = workspace.git_evidence_paths(str(spec))
+                if paths:
+                    payload["git_add"] = paths
+                    payload["git_add_command"] = "git add " + " ".join(paths)
         _emit(args, payload)
         if payload.get("ok") is False:
             return 1
