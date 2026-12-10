@@ -12,15 +12,17 @@
 
 ## 2. 命令
 
-<!-- TODO: 记录实际执行的命令、目录和退出码；sdd verify 会自动追加命令证据。 -->
-
-- 待填写
+- `python -m unittest tests.test_install_script.InstallScriptTest tests.test_install_script.InstallDownloadTimeoutIntegrationTest -v`
+  - 工作目录：仓库根目录
+  - 退出码：0
+  - 结果：28 tests，28 passed，0 failed，0 skipped（168.685s）
 
 ## 3. 结果
 
-<!-- TODO: 逐条写实际结果，不要写“应该通过”。 -->
-
-待填写。
+- T-001：默认总预算 300 秒、单次尝试 60 秒；显式 `-TimeoutSec` 与环境变量覆盖通过。
+- T-001：慢速 body 超时后部分 zip 保留，长度大于 0。
+- T-001：Range 慢速服务器多轮续传完成，最终文件字节等于服务端 payload；连接中断后从已有字节继续。
+- T-001：404 删除部分文件并返回 false；预算/尝试次数耗尽输出离线安装指引。
 
 ## 4. 未运行
 

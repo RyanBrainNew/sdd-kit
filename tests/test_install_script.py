@@ -1,3 +1,4 @@
+import io
 import os
 import re
 import shutil
@@ -18,6 +19,172 @@ POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 WINDOWS_POWERSHELL = shutil.which("powershell")
 CURL = shutil.which("curl.exe") or shutil.which("curl")
 
+
+def make_zip_bytes(size=16 * 1024):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as bundle:
+        bundle.writestr("sdd-kit/payload.bin", b"x" * max(1, size - 200))
+    return buffer.getvalue()
+
+
+class RangeState:
+    def __init__(self):
+        self.ranges = []
+        self.served = []
+        self.requests = 0
+        self.lock = threading.Lock()
+
+
+class RangeServer:
+    def __init__(
+        self,
+        payload,
+        *,
+        chunk_size=1024,
+        delay=0.2,
+        support_range=True,
+        fail_first_after=None,
+        omit_length=False,
+    ):
+        self.payload = payload
+        self.chunk_size = chunk_size
+        self.delay = delay
+        self.support_range = support_range
+        self.fail_first_after = fail_first_after
+        self.omit_length = omit_length
+        self.state = RangeState()
+        self.stop = threading.Event()
+        self.server = None
+        self.thread = None
+
+    def __enter__(self):
+        payload = self.payload
+        options = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.0"
+
+            def do_GET(self):
+                with options.state.lock:
+                    options.state.requests += 1
+                    request_number = options.state.requests
+                header = self.headers.get("Range", "")
+                start = 0
+                match = re.match(r"bytes=(\d+)-", header)
+                if match:
+                    start = int(match.group(1))
+                if start >= len(payload):
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{len(payload)}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                partial = bool(match) and options.support_range
+                if not partial:
+                    start = 0
+                remaining = payload[start:]
+                if partial:
+                    self.send_response(206)
+                    self.send_header(
+                        "Content-Range",
+                        f"bytes {start}-{len(payload) - 1}/{len(payload)}",
+                    )
+                else:
+                    self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                if not options.omit_length:
+                    self.send_header("Content-Length", str(len(remaining)))
+                self.end_headers()
+                with options.state.lock:
+                    options.state.ranges.append(start)
+                served = 0
+                limit = len(remaining)
+                if (
+                    options.fail_first_after is not None
+                    and request_number == 1
+                ):
+                    limit = min(limit, options.fail_first_after)
+                try:
+                    for offset in range(0, limit, options.chunk_size):
+                        if options.stop.is_set():
+                            return
+                        end = min(offset + options.chunk_size, limit)
+                        self.wfile.write(remaining[offset:end])
+                        self.wfile.flush()
+                        served += end - offset
+                        if options.delay:
+                            time.sleep(options.delay)
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+                finally:
+                    with options.state.lock:
+                        options.state.served.append(served)
+                if limit < len(remaining):
+                    self.close_connection = True
+
+            def log_message(self, format, *args):
+                return
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, daemon=True
+        )
+        self.thread.start()
+        return self
+
+    @property
+    def url(self):
+        return (
+            f"http://127.0.0.1:{self.server.server_port}/sdd-kit.zip"
+        )
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.stop.set()
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+
+
+def run_powershell_harness(script, env_extra, runtime=None, timeout=90):
+    with tempfile.TemporaryDirectory() as work:
+        harness = Path(work) / "harness.ps1"
+        harness.write_text(script, encoding="utf-8")
+        env = os.environ.copy()
+        for name in (
+            "PYTHONPATH",
+            "SDD_CURL",
+            "SDD_DOWNLOAD_TIMEOUT",
+            "SDD_DOWNLOAD_ATTEMPT_TIMEOUT",
+            "SDD_DOWNLOAD_ATTEMPTS",
+        ):
+            env.pop(name, None)
+        env.update(
+            {
+                "SDD_TEST_KIT": str(KIT_ROOT),
+                "PYTHONIOENCODING": "utf-8",
+            }
+        )
+        env.update({str(key): str(value) for key, value in env_extra.items()})
+        result = subprocess.run(
+            [
+                runtime or POWERSHELL,
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(harness),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=timeout,
+        )
+        return result, result.stdout + result.stderr
+
+
 HARNESS = r"""
 $ErrorActionPreference = "Stop"
 $kit = $env:SDD_TEST_KIT
@@ -34,6 +201,9 @@ if ($env:SDD_TEST_REF) {
 if ($env:SDD_TEST_TIMEOUT_SEC) {
     $installArgs.TimeoutSec = [int]$env:SDD_TEST_TIMEOUT_SEC
 }
+if ($env:SDD_TEST_ATTEMPT_TIMEOUT_SEC) {
+    $installArgs.AttemptTimeoutSec = [int]$env:SDD_TEST_ATTEMPT_TIMEOUT_SEC
+}
 if ($env:SDD_TEST_MAX_ATTEMPTS) {
     $installArgs.MaxAttempts = [int]$env:SDD_TEST_MAX_ATTEMPTS
 }
@@ -48,6 +218,7 @@ $ErrorActionPreference = "Stop"
 $url = $args[-1]
 $dest = ""
 $timeout = 0
+$resume = $false
 for ($i = 0; $i -lt $args.Count; $i++) {
     switch ($args[$i]) {
         "-o" {
@@ -58,11 +229,18 @@ for ($i = 0; $i -lt $args.Count; $i++) {
             $i++
             $timeout = [int]$args[$i]
         }
+        "--continue-at" {
+            $i++
+            $resume = $true
+        }
     }
 }
 Add-Content -LiteralPath $env:SDD_TEST_URL_LOG -Value ("GET {0}" -f $url)
 if ($env:SDD_TEST_TIMEOUT_LOG) {
     Add-Content -LiteralPath $env:SDD_TEST_TIMEOUT_LOG -Value $timeout
+}
+if ($env:SDD_TEST_RESUME_LOG) {
+    Add-Content -LiteralPath $env:SDD_TEST_RESUME_LOG -Value $resume
 }
 $counterPath = $env:SDD_TEST_COUNTER
 $counter = 0
@@ -82,6 +260,9 @@ function Write-CurlError {
 if ($env:SDD_TEST_TIMEOUT_ERROR -eq "1") {
     if ($env:SDD_TEST_TIMEOUT_SLEEP) {
         Start-Sleep -Seconds ([int]$env:SDD_TEST_TIMEOUT_SLEEP)
+    }
+    if ($dest) {
+        Set-Content -LiteralPath $dest -Value ("partial" * 128) -NoNewline
     }
     Write-CurlError "curl: (28) Operation timed out after $timeout seconds"
     Write-Output "HTTP_CODE:200"
@@ -147,6 +328,12 @@ try {
 Write-Host (
     "PARTIAL_EXISTS={0}" -f (Test-Path -LiteralPath $env:SDD_TEST_DEST)
 )
+if (Test-Path -LiteralPath $env:SDD_TEST_DEST) {
+    Write-Host (
+        "PARTIAL_SIZE={0}" -f
+        (Get-Item -LiteralPath $env:SDD_TEST_DEST).Length
+    )
+}
 if ($failed) {
     exit 1
 }
@@ -167,6 +354,35 @@ $ErrorActionPreference = "Stop"
 $result = Save-KitArchive -Url $env:SDD_TEST_URL `
     -Destination $env:SDD_TEST_DEST
 Write-Host ("RESULT={0}" -f $result)
+Write-Host (
+    "PARTIAL_EXISTS={0}" -f (Test-Path -LiteralPath $env:SDD_TEST_DEST)
+)
+if (Test-Path -LiteralPath $env:SDD_TEST_DEST) {
+    Write-Host (
+        "PARTIAL_SIZE={0}" -f
+        (Get-Item -LiteralPath $env:SDD_TEST_DEST).Length
+    )
+}
+"""
+
+DOT_SOURCE_CONFIG_HARNESS = r"""
+$ErrorActionPreference = "Stop"
+$kit = $env:SDD_TEST_KIT
+$params = @{}
+if ($env:SDD_TEST_TIMEOUT_SEC) {
+    $params.TimeoutSec = [int]$env:SDD_TEST_TIMEOUT_SEC
+}
+if ($env:SDD_TEST_ATTEMPT_TIMEOUT_SEC) {
+    $params.AttemptTimeoutSec = [int]$env:SDD_TEST_ATTEMPT_TIMEOUT_SEC
+}
+. (Join-Path $kit "install.ps1") @params
+Write-Host ("TOTAL={0}" -f $script:DownloadTimeoutSec)
+Write-Host ("ATTEMPT={0}" -f $script:DownloadAttemptTimeoutSec)
+Write-Host (
+    "LIMIT={0}" -f (
+        Get-DownloadAttemptTimeout -RemainingSec 5 -AttemptLimitSec 60
+    )
+)
 """
 
 
@@ -339,6 +555,20 @@ class InstallScriptTest(unittest.TestCase):
             }
             return result, output, state
 
+    def _run_dot_source(self, script, env_extra, runtime=None, timeout=90):
+        return run_powershell_harness(
+            script,
+            env_extra,
+            runtime=runtime,
+            timeout=timeout,
+        )
+
+    def _run_config_harness(self, env_extra=None):
+        return self._run_dot_source(
+            DOT_SOURCE_CONFIG_HARNESS,
+            env_extra or {},
+        )
+
     def test_no_release_falls_back_to_version_tag_without_download_failed(self):
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(
             encoding="utf-8"
@@ -470,7 +700,7 @@ class InstallScriptTest(unittest.TestCase):
     def test_timeout_retries_are_bounded(self):
         result, output, urls, _, installed = self._run_installer(
             timeout_error=True,
-            timeout_sec=5,
+            timeout_sec=10,
             max_attempts=3,
         )
         self.assertNotEqual(result.returncode, 0)
@@ -498,6 +728,48 @@ class InstallScriptTest(unittest.TestCase):
         self.assertIn("retrying in 2s", output)
         self.assertIn("Download complete in", output)
         self.assertEqual(len(urls), 3)
+
+    def test_default_budget_and_attempt_cap(self):
+        result, output = self._run_config_harness()
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("TOTAL=300", output)
+        self.assertIn("ATTEMPT=60", output)
+
+    def test_timeout_sec_override_total_budget(self):
+        result, output = self._run_config_harness(
+            {"SDD_TEST_TIMEOUT_SEC": "45"}
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("TOTAL=45", output)
+        result, output, _, timeouts, _ = self._run_installer(
+            timeout_sec=45
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(timeouts, ["45"])
+
+    def test_attempt_timeout_env_override_and_precedence(self):
+        result, output = self._run_config_harness(
+            {
+                "SDD_DOWNLOAD_ATTEMPT_TIMEOUT": "2",
+                "SDD_TEST_TIMEOUT_SEC": "301",
+            }
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("TOTAL=301", output)
+        self.assertIn("ATTEMPT=2", output)
+        result, output = self._run_config_harness(
+            {
+                "SDD_DOWNLOAD_ATTEMPT_TIMEOUT": "2",
+                "SDD_TEST_ATTEMPT_TIMEOUT_SEC": "4",
+            }
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("ATTEMPT=4", output)
+
+    def test_remaining_budget_truncates_attempt(self):
+        result, output = self._run_config_harness()
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("LIMIT=5", output)
 
     def test_embedded_version_matches_repository_version(self):
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(
@@ -680,7 +952,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
-    def test_real_404_returns_false_for_fallback(self):
+    def test_404_returns_false_and_removes_partial(self):
         class MissingHandler(BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(404)
@@ -702,6 +974,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                     encoding="utf-8",
                 )
                 destination = work_path / "missing.zip"
+                destination.write_bytes(b"partial bytes")
                 env = os.environ.copy()
                 env.pop("PYTHONPATH", None)
                 env.pop("SDD_CURL", None)
@@ -738,12 +1011,13 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 output = result.stdout + result.stderr
                 self.assertEqual(result.returncode, 0, output)
                 self.assertIn("RESULT=False", output)
+                self.assertIn("PARTIAL_EXISTS=False", output)
                 self.assertFalse(destination.exists())
         finally:
             server.shutdown()
             server.server_close()
 
-    def test_hanging_server_times_out_and_removes_partial_file(self):
+    def test_hanging_server_times_out_within_budget(self):
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind(("127.0.0.1", 0))
@@ -811,13 +1085,11 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 self.assertIn("curl exit 28", output)
                 self.assertIn("127.0.0.1", output)
                 self.assertIn("-SourcePath", output)
-                self.assertIn("PARTIAL_EXISTS=False", output)
                 match = re.search(r"ELAPSED=([0-9.]+)", output)
                 self.assertIsNotNone(match, output)
                 elapsed = float(match.group(1))
                 self.assertGreaterEqual(elapsed, 1.5)
                 self.assertLess(elapsed, 15)
-                self.assertFalse(destination.exists())
         finally:
             stop.set()
             listener.close()
@@ -827,7 +1099,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 except OSError:
                     pass
 
-    def test_slow_body_times_out_within_budget(self):
+    def test_timeout_keeps_partial_file(self):
         payload_size = 1024 * 1024
         stop = threading.Event()
 
@@ -908,17 +1180,77 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                         self.assertIn(url, output)
                         self.assertIn("timeout", output.lower())
                         self.assertIn("curl exit 28", output)
-                        self.assertIn("PARTIAL_EXISTS=False", output)
+                        self.assertIn("PARTIAL_EXISTS=True", output)
+                        size_match = re.search(
+                            r"PARTIAL_SIZE=(\d+)", output
+                        )
+                        self.assertIsNotNone(size_match, output)
+                        self.assertGreater(int(size_match.group(1)), 0)
                         match = re.search(r"ELAPSED=([0-9.]+)", output)
                         self.assertIsNotNone(match, output)
                         elapsed = float(match.group(1))
                         self.assertGreaterEqual(elapsed, 1.5)
                         self.assertLess(elapsed, 15)
-                        self.assertFalse(destination.exists())
+                        self.assertTrue(destination.exists())
         finally:
             stop.set()
             server.shutdown()
             server.server_close()
+
+    def test_range_server_resumes_multiple_rounds(self):
+        payload = make_zip_bytes(24 * 1024)
+        with RangeServer(payload, chunk_size=1024, delay=0.2) as server:
+            with tempfile.TemporaryDirectory() as work:
+                destination = Path(work) / "sdd-kit.zip"
+                result, output = run_powershell_harness(
+                    DOT_SOURCE_SUCCESS_HARNESS,
+                    {
+                        "SDD_TEST_URL": server.url,
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "20",
+                        "SDD_DOWNLOAD_ATTEMPTS": "5",
+                        "SDD_DOWNLOAD_ATTEMPT_TIMEOUT": "2",
+                    },
+                    timeout=60,
+                )
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("Download complete in", output)
+                self.assertIn("resume from 0 bytes", output)
+                self.assertGreaterEqual(len(server.state.ranges), 2, output)
+                self.assertEqual(server.state.ranges[0], 0)
+                for index in range(1, len(server.state.ranges)):
+                    self.assertGreater(
+                        server.state.ranges[index],
+                        server.state.ranges[index - 1],
+                        server.state.ranges,
+                    )
+                self.assertEqual(destination.read_bytes(), payload)
+
+    def test_connection_reset_retries_and_resumes(self):
+        payload = make_zip_bytes(8 * 1024)
+        with RangeServer(
+            payload,
+            chunk_size=1024,
+            delay=0.01,
+            fail_first_after=4096,
+        ) as server:
+            with tempfile.TemporaryDirectory() as work:
+                destination = Path(work) / "sdd-kit.zip"
+                result, output = run_powershell_harness(
+                    DOT_SOURCE_SUCCESS_HARNESS,
+                    {
+                        "SDD_TEST_URL": server.url,
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "10",
+                        "SDD_DOWNLOAD_ATTEMPTS": "2",
+                        "SDD_DOWNLOAD_ATTEMPT_TIMEOUT": "5",
+                    },
+                    timeout=45,
+                )
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("retrying in 1s", output)
+                self.assertEqual(server.state.ranges, [0, 4096])
+                self.assertEqual(destination.read_bytes(), payload)
 
 
 class InstallScriptStaticTest(unittest.TestCase):
@@ -931,13 +1263,16 @@ class InstallScriptStaticTest(unittest.TestCase):
             "[string]$SourcePath",
             "[switch]$NoPath",
             "[switch]$Force",
-            "[int]$TimeoutSec = 60",
+            "[int]$TimeoutSec = 300",
+            "[int]$AttemptTimeoutSec = 60",
             "[int]$MaxAttempts = 3",
             "sdd/scripts/sdd.py",
             "releases/latest/download/sdd-kit.zip",
             "archive/refs/heads/main.zip",
             "-TimeoutSec $attemptTimeout",
             "--max-time",
+            "--continue-at",
+            "Get-DownloadCachePath",
             "HTTP_CODE:",
             "curl exit 28",
             "Download failed after",
