@@ -24,6 +24,10 @@
   - 工作目录：仓库根目录
   - 退出码：0
   - 结果：34 tests，34 passed，0 failed，0 skipped（154.182s）
+- `python -m unittest tests.test_install_script -v`
+  - 工作目录：仓库根目录
+  - 退出码：0
+  - 结果：44 tests，44 passed，0 failed，0 skipped（168.999s）
 
 ## 3. 结果
 
@@ -34,6 +38,8 @@
 - T-002：有效 zip 通过只读校验并保留；非 zip 内容被删除且安装非零退出。
 - T-002：已有部分文件续传到完整有效 zip 后通过校验，不被误删。
 - T-003：慢速下载在 1 秒测试间隔下输出已下载字节与百分比；总大小未知时只输出字节数。
+- T-004：同一 Range 慢速服务器在 Windows PowerShell 5.1 与 PowerShell 7 下各自多轮续传完成。
+- T-004：服务器忽略 Range 返回 200 时覆盖重下并得到完整文件；安装器源码不含 PS 7 专属 API。
 
 - Evidence recorded: Task T-001
 

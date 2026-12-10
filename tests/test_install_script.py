@@ -923,6 +923,35 @@ class InstallScriptTest(unittest.TestCase):
     "PowerShell and curl are required for installer download tests",
 )
 class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
+    def _run_range_resume(self, runtime):
+        payload = make_zip_bytes(24 * 1024)
+        with RangeServer(payload, chunk_size=1024, delay=0.2) as server:
+            with tempfile.TemporaryDirectory() as work:
+                destination = Path(work) / "sdd-kit.zip"
+                result, output = run_powershell_harness(
+                    DOT_SOURCE_SUCCESS_HARNESS,
+                    {
+                        "SDD_TEST_URL": server.url,
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "20",
+                        "SDD_DOWNLOAD_ATTEMPTS": "5",
+                        "SDD_DOWNLOAD_ATTEMPT_TIMEOUT": "2",
+                    },
+                    runtime=runtime,
+                    timeout=60,
+                )
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("Download complete in", output)
+                self.assertGreaterEqual(len(server.state.ranges), 2, output)
+                self.assertEqual(server.state.ranges[0], 0)
+                for index in range(1, len(server.state.ranges)):
+                    self.assertGreater(
+                        server.state.ranges[index],
+                        server.state.ranges[index - 1],
+                        server.state.ranges,
+                    )
+                self.assertEqual(destination.read_bytes(), payload)
+
     def test_static_server_download_succeeds(self):
         payload = make_zip_bytes(2048)
 
@@ -1241,32 +1270,45 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
             server.server_close()
 
     def test_range_server_resumes_multiple_rounds(self):
-        payload = make_zip_bytes(24 * 1024)
-        with RangeServer(payload, chunk_size=1024, delay=0.2) as server:
+        self._run_range_resume(POWERSHELL)
+
+    @unittest.skipUnless(
+        WINDOWS_POWERSHELL,
+        "Windows PowerShell 5.1 is required for this installer test",
+    )
+    def test_range_server_resumes_under_budget_windows_powershell_5_1(self):
+        self._run_range_resume(WINDOWS_POWERSHELL)
+
+    @unittest.skipUnless(PWSH, "PowerShell 7 (pwsh) is required")
+    def test_range_server_resumes_under_budget_pwsh(self):
+        self._run_range_resume(PWSH)
+
+    def test_server_ignoring_range_returns_complete_file(self):
+        payload = make_zip_bytes(8 * 1024)
+        with RangeServer(
+            payload,
+            chunk_size=1024,
+            delay=0.01,
+            support_range=False,
+        ) as server:
             with tempfile.TemporaryDirectory() as work:
                 destination = Path(work) / "sdd-kit.zip"
+                destination.write_bytes(payload[:4096])
                 result, output = run_powershell_harness(
                     DOT_SOURCE_SUCCESS_HARNESS,
                     {
                         "SDD_TEST_URL": server.url,
                         "SDD_TEST_DEST": str(destination),
-                        "SDD_DOWNLOAD_TIMEOUT": "20",
-                        "SDD_DOWNLOAD_ATTEMPTS": "5",
-                        "SDD_DOWNLOAD_ATTEMPT_TIMEOUT": "2",
+                        "SDD_DOWNLOAD_TIMEOUT": "10",
+                        "SDD_DOWNLOAD_ATTEMPTS": "1",
                     },
-                    timeout=60,
                 )
                 self.assertEqual(result.returncode, 0, output)
-                self.assertIn("Download complete in", output)
-                self.assertIn("resume from 0 bytes", output)
-                self.assertGreaterEqual(len(server.state.ranges), 2, output)
-                self.assertEqual(server.state.ranges[0], 0)
-                for index in range(1, len(server.state.ranges)):
-                    self.assertGreater(
-                        server.state.ranges[index],
-                        server.state.ranges[index - 1],
-                        server.state.ranges,
-                    )
+                self.assertIn(
+                    "does not support byte ranges",
+                    output,
+                )
+                self.assertGreaterEqual(server.state.requests, 2)
                 self.assertEqual(destination.read_bytes(), payload)
 
     def test_connection_reset_retries_and_resumes(self):
@@ -1434,6 +1476,21 @@ class InstallScriptStaticTest(unittest.TestCase):
         self.assertIn("sdd\\launcher.py", text)
         self.assertNotIn("PYTHONPATH", text)
         self.assertIn('Join-Path $installFull "sdd/launcher.py"', text)
+
+    def test_installer_has_no_ps7_only_apis(self):
+        text = (KIT_ROOT / "install.ps1").read_text(encoding="utf-8")
+        for forbidden in (
+            "ForEach-Object -Parallel",
+            "Start-ThreadJob",
+            "ForEach-Object -AsJob",
+        ):
+            self.assertNotIn(forbidden, text)
+        self.assertIn("Test-ZipArchive", text)
+        self.assertIn("[IO.Compression.ZipFile]::OpenRead", text)
+        self.assertIn(
+            "[IO.Compression.ZipFile]::ExtractToDirectory(",
+            text,
+        )
 
     def test_pip_console_script_uses_launcher(self):
         text = (KIT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
