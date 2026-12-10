@@ -28,6 +28,10 @@
   - 工作目录：仓库根目录
   - 退出码：0
   - 结果：44 tests，44 passed，0 failed，0 skipped（168.999s）
+- `python -m unittest discover -s tests -v`
+  - 工作目录：仓库根目录
+  - 退出码：0
+  - 结果：554 tests，551 passed，0 failed，3 skipped（1310.119s）
 
 ## 3. 结果
 
@@ -40,6 +44,8 @@
 - T-003：慢速下载在 1 秒测试间隔下输出已下载字节与百分比；总大小未知时只输出字节数。
 - T-004：同一 Range 慢速服务器在 Windows PowerShell 5.1 与 PowerShell 7 下各自多轮续传完成。
 - T-004：服务器忽略 Range 返回 200 时覆盖重下并得到完整文件；安装器源码不含 PS 7 专属 API。
+- T-005：`sdd/VERSION`、`pyproject.toml`、`sdd/__init__.py`、`sdd/scripts/sdd.py` 与安装器内嵌版本均为 0.15.12，manifest 已重生成。
+- T-005：README、GUIDE 与站点包含 300/60 预算、续传保留、404/坏包清理、10 秒进度和双运行时说明。
 
 - Evidence recorded: Task T-001
 

@@ -1511,6 +1511,40 @@ class InstallScriptStaticTest(unittest.TestCase):
         self.assertIn("irm ", text)
         self.assertIn("install.ps1", text)
 
+    def test_readme_documents_resumable_slow_download(self):
+        text = (KIT_ROOT / "README.md").read_text(encoding="utf-8")
+        for expected in (
+            "--continue-at",
+            "300 秒",
+            "60 秒",
+            "-TimeoutSec",
+            "SDD_DOWNLOAD_TIMEOUT",
+            "-AttemptTimeoutSec",
+            "SDD_DOWNLOAD_ATTEMPT_TIMEOUT",
+            "404",
+            "zip 校验失败",
+            "每 10 秒",
+        ):
+            self.assertIn(expected, text)
+
+    def test_guide_documents_resumable_slow_download(self):
+        text = (KIT_ROOT / "docs" / "GUIDE.md").read_text(
+            encoding="utf-8"
+        )
+        for expected in (
+            "--continue-at",
+            "300 秒",
+            "60 秒",
+            "sdd-kit-download-cache",
+            "-TimeoutSec",
+            "SDD_DOWNLOAD_TIMEOUT",
+            "-AttemptTimeoutSec",
+            "SDD_DOWNLOAD_ATTEMPT_TIMEOUT",
+            "ZipFile",
+            "每 10 秒",
+        ):
+            self.assertIn(expected, text)
+
 
 if __name__ == "__main__":
     unittest.main()
