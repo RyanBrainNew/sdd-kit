@@ -36,6 +36,9 @@ if ($env:SDD_TEST_TIMEOUT_SEC) {
 if ($env:SDD_TEST_MAX_ATTEMPTS) {
     $installArgs.MaxAttempts = [int]$env:SDD_TEST_MAX_ATTEMPTS
 }
+if ($env:SDD_TEST_SOURCE_PATH) {
+    $installArgs.SourcePath = $env:SDD_TEST_SOURCE_PATH
+}
 & (Join-Path $kit "install.ps1") @installArgs
 """
 
@@ -173,10 +176,14 @@ class InstallScriptTest(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         root = Path(cls.temp.name)
         cls.archive = root / "sdd-kit.zip"
+        cls.header_archive = root / "sdd-kit.bin"
+        cls.bad_archive = root / "bad-sdd-kit.zip"
+        cls.corrupt_archive = root / "corrupt-sdd-kit.zip"
         cls.harness = root / "harness.ps1"
         cls.mock_curl = root / "mock-curl.ps1"
         cls.harness.write_text(HARNESS, encoding="utf-8")
         cls.mock_curl.write_text(MOCK_CURL, encoding="utf-8")
+        cls.corrupt_archive.write_bytes(b"this is not a zip archive\n")
         with zipfile.ZipFile(cls.archive, "w", zipfile.ZIP_DEFLATED) as bundle:
             for source in sorted((KIT_ROOT / "sdd").rglob("*")):
                 if not source.is_file():
@@ -185,6 +192,9 @@ class InstallScriptTest(unittest.TestCase):
                     continue
                 relative = source.relative_to(KIT_ROOT).as_posix()
                 bundle.write(source, "sdd-kit/" + relative)
+        with zipfile.ZipFile(cls.bad_archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr("sdd-kit/README.md", "not an sdd-kit checkout\n")
+        shutil.copyfile(cls.archive, cls.header_archive)
 
     @classmethod
     def tearDownClass(cls):
@@ -272,6 +282,61 @@ class InstallScriptTest(unittest.TestCase):
                 if line.strip()
             ]
             return result, output, urls, timeouts, install_dir.exists()
+
+    def _run_source_installer(self, source_path):
+        with tempfile.TemporaryDirectory() as work:
+            work_path = Path(work)
+            url_log = work_path / "urls.log"
+            install_dir = work_path / "install"
+            temp_dir = work_path / "tmp"
+            temp_dir.mkdir()
+            url_log.write_text("", encoding="utf-8")
+            env = os.environ.copy()
+            env.pop("PYTHONPATH", None)
+            env.update(
+                {
+                    "SDD_TEST_KIT": str(KIT_ROOT),
+                    "SDD_TEST_MOCK_CURL": str(self.mock_curl),
+                    "SDD_TEST_URL_LOG": str(url_log),
+                    "SDD_TEST_INSTALL_DIR": str(install_dir),
+                    "SDD_TEST_SOURCE_PATH": str(source_path),
+                    "TEMP": str(temp_dir),
+                    "TMP": str(temp_dir),
+                    "PYTHONIOENCODING": "utf-8",
+                }
+            )
+            result = subprocess.run(
+                [
+                    POWERSHELL,
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(self.harness),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                timeout=120,
+            )
+            output = result.stdout + result.stderr
+            state = {
+                "installed": install_dir.exists(),
+                "kit_script": (
+                    install_dir / "sdd" / "scripts" / "sdd.py"
+                ).is_file(),
+                "shim": (install_dir / "bin" / "sdd.cmd").is_file(),
+                "leftover_temp": [entry.name for entry in temp_dir.iterdir()],
+                "urls": [
+                    line.strip()
+                    for line in url_log.read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                ],
+            }
+            return result, output, state
 
     def test_no_release_falls_back_to_version_tag_without_download_failed(self):
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(
@@ -439,6 +504,62 @@ class InstallScriptTest(unittest.TestCase):
         ).strip()
         text = (KIT_ROOT / "install.ps1").read_text(encoding="utf-8")
         self.assertIn(f'$script:EmbeddedVersion = "{version}"', text)
+
+    def test_source_path_zip_installs(self):
+        result, output, state = self._run_source_installer(self.archive)
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("Extracting local archive", output)
+        self.assertIn("Using local source", output)
+        self.assertIn("Installed sdd", output)
+        self.assertTrue(state["installed"], output)
+        self.assertTrue(state["kit_script"], output)
+        self.assertTrue(state["shim"], output)
+        self.assertEqual(state["urls"], [], output)
+        self.assertEqual(state["leftover_temp"], [], output)
+
+    def test_source_path_zip_detected_by_header(self):
+        result, output, state = self._run_source_installer(self.header_archive)
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("Extracting local archive", output)
+        self.assertIn("Installed sdd", output)
+        self.assertTrue(state["kit_script"], output)
+
+    def test_source_path_archive_without_kit_fails(self):
+        result, output, state = self._run_source_installer(self.bad_archive)
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("SourcePath archive does not look like sdd-kit", output)
+        self.assertIn(str(self.bad_archive), output)
+        self.assertFalse(state["installed"], output)
+        self.assertEqual(state["leftover_temp"], [], output)
+
+    def test_source_path_corrupt_zip_fails(self):
+        result, output, state = self._run_source_installer(self.corrupt_archive)
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("Could not extract SourcePath archive", output)
+        self.assertIn(str(self.corrupt_archive), output)
+        self.assertFalse(state["installed"], output)
+        self.assertEqual(state["leftover_temp"], [], output)
+
+    def test_source_path_plain_file_fails_with_clear_message(self):
+        result, output, state = self._run_source_installer(
+            KIT_ROOT / "README.md"
+        )
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(
+            "SourcePath must be an sdd-kit directory or .zip archive",
+            output,
+        )
+        self.assertFalse(state["installed"], output)
+
+    def test_source_path_directory_still_installs(self):
+        result, output, state = self._run_source_installer(KIT_ROOT)
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("Using local source", output)
+        self.assertIn("Installed sdd", output)
+        self.assertTrue(state["installed"], output)
+        self.assertTrue(state["kit_script"], output)
+        self.assertTrue(state["shim"], output)
+        self.assertEqual(state["leftover_temp"], [], output)
 
 
 @unittest.skipUnless(
@@ -780,6 +901,10 @@ class InstallScriptStaticTest(unittest.TestCase):
             "curl exit 28",
             "Download failed after",
             "proxy or network",
+            "Test-ZipHeader",
+            "Find-KitSourceRoot",
+            "Extracting local archive",
+            "SourcePath archive does not look like sdd-kit",
             "SetEnvironmentVariable(\"Path\"",
             "Refusing to install to a drive root",
             "must not contain each other",
