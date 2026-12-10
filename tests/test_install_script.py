@@ -596,7 +596,7 @@ class InstallScriptTest(unittest.TestCase):
         result, output, urls, _, _ = self._run_installer(missing_release=True)
         self.assertEqual(result.returncode, 0, output)
         self.assertNotIn("Download failed", output)
-        self.assertNotIn("404", output)
+        self.assertNotIn("curl: (22)", output)
         self.assertIn("no release published yet", output)
         self.assertIn(f"/archive/refs/tags/v{version}.zip", output)
         self.assertNotIn("/archive/refs/heads/main.zip", output)
@@ -621,7 +621,7 @@ class InstallScriptTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, output)
         self.assertNotIn("Download failed", output)
-        self.assertNotIn("404", output)
+        self.assertNotIn("curl: (22)", output)
         self.assertIn("installing from main (unreleased)", output)
         self.assertIn("/archive/refs/heads/main.zip", output)
         self.assertEqual(
