@@ -1,0 +1,133 @@
+{
+  "spec_id": "SPEC-REQ-013",
+  "title": "SDD-GH-108",
+  "work_item": "SDD-GH-108",
+  "feat_id": "FEAT-015",
+  "schema": 2,
+  "issue": "https://github.com/RyanBrainNew/sdd-kit/issues/108",
+  "product_type": "传统产品",
+  "risk": "low",
+  "risk_labels": [],
+  "workflow": {
+    "name": "l2-standard",
+    "version": 1,
+    "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
+    "snapshot": "workflow.json"
+  },
+  "state": "IMPLEMENTING",
+  "created_at": "2026-12-10T14:34:05+08:00",
+  "updated_at": "2026-12-10T14:55:08+08:00",
+  "pr_url": null,
+  "history": [
+    {
+      "state": "DRAFT",
+      "at": "2026-12-10T14:34:05+08:00",
+      "evidence": "created",
+      "role": "planner"
+    },
+    {
+      "state": "SPEC_READY",
+      "at": "2026-12-10T14:43:39+08:00",
+      "evidence": "确认 BUUX-P257（对话内确认 BUUX-P257）",
+      "actor": "human",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G0/G1",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/spec.md",
+          "sha256": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+          "bytes": 15960
+        }
+      ],
+      "channel": "chat",
+      "digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "code_fingerprint": "b475f7296e344b22f5712b010e2544056d782c275241097bab630ba9ae3f1081"
+    },
+    {
+      "state": "DESIGN_READY",
+      "at": "2026-12-10T14:52:02+08:00",
+      "evidence": "design.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G2",
+      "role": "designer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/design.md",
+          "sha256": "9d269f672cbdca407d97cc35bdc3ad2eaeb7441aac08ce05b9512b91627c7ac9",
+          "bytes": 12591
+        }
+      ]
+    },
+    {
+      "state": "TASKS_READY",
+      "at": "2026-12-10T14:55:07+08:00",
+      "evidence": "tasks.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G3",
+      "role": "planner",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/tasks.md#plan",
+          "sha256": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5",
+          "bytes": 12369
+        }
+      ]
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T14:55:08+08:00",
+      "evidence": "implementation started automatically by CLI",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "implementer"
+    }
+  ],
+  "artifact_hashes": {
+    "G0": {
+      "docs/specs/SPEC-REQ-013/spec.md": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1"
+    },
+    "G1": {
+      "docs/specs/SPEC-REQ-013/spec.md": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1"
+    },
+    "G2": {
+      "docs/specs/SPEC-REQ-013/design.md": "9d269f672cbdca407d97cc35bdc3ad2eaeb7441aac08ce05b9512b91627c7ac9"
+    },
+    "G3": {
+      "docs/specs/SPEC-REQ-013/tasks.md#plan": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5"
+    }
+  },
+  "approved_spec_digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+  "approved_at": "2026-12-10T14:43:39+08:00",
+  "approved_by": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "approval_evidence": "确认 BUUX-P257（对话内确认 BUUX-P257）",
+  "approvals": [
+    {
+      "action": "approve_spec",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-10T14:43:39+08:00",
+      "artifact": "docs/specs/SPEC-REQ-013/spec.md",
+      "sha256": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "gate": "approve_spec",
+      "channel": "chat",
+      "evidence": "确认 BUUX-P257（对话内确认 BUUX-P257）",
+      "digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "code_fingerprint": "b475f7296e344b22f5712b010e2544056d782c275241097bab630ba9ae3f1081"
+    }
+  ],
+  "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "previous_state": "TASKS_READY"
+}
