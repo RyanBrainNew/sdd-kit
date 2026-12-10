@@ -26,7 +26,7 @@
           <circle cx="22" cy="24" r="2" fill="currentColor"/>
         </svg>
         <span class="brand-name">SDD Kit</span>
-        <span class="brand-version">0.15.10</span>
+        <span class="brand-version">0.15.11</span>
       </a>
 
       <nav class="nav-links" id="nav-links" aria-label="主导航">
@@ -249,7 +249,7 @@ sdd init</code></pre>
           </article>
         </div>
         <p class="micro">可选参数与平台批量接入见 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/sdd/README.md">sdd/README.md</a> 与 <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/ADOPTION.md">ADOPTION.md</a>。Agent 与 CI 仍会运行 <code>python -m sdd verify-core</code>、<code>python -m sdd verify-agent</code> 和 <code>sdd check --all --stage ci</code>。</p>
-        <a class="section-next" href="#roadmap">06 / 现状：0.15.10 已闭环 <span>→</span></a>
+        <a class="section-next" href="#roadmap">06 / 现状：0.15.11 已闭环 <span>→</span></a>
       </div>
     </section>
 
@@ -257,14 +257,14 @@ sdd init</code></pre>
       <div class="container">
         <div class="section-head">
           <p class="section-no">06 / 现状</p>
-          <h2 id="roadmap-title">0.15.10，离线安装直接吃 release zip。</h2>
-          <p class="section-lead">0.15.10 修复 #86：<code>install.ps1 -SourcePath</code> 直接接受 release 的 <code>sdd-kit.zip</code>，按扩展名或 ZIP 文件头识别后解压到临时目录、校验 <code>sdd/scripts/sdd.py</code> 再安装；失败信息可执行、临时文件会清理，传目录的行为不变。0.15.9 修复 Windows 控制台中文乱码与 start-work 输出过大：CLI 和 hook 启动时统一 UTF-8 输出，Windows hook 自动切到 65001；start-work 默认只返回 <code>work_order.next</code>、<code>prompt_file</code> 和必需状态，<code>--full</code> 才返回完整上下文。</p>
+          <h2 id="roadmap-title">0.15.11，Windows PowerShell 5.1 的 zip 安装已修复。</h2>
+          <p class="section-lead">0.15.11 修复 #106：Windows PowerShell 5.1 下不再用 <code>Expand-Archive -Force</code>，两处解压统一改为两参 <code>[IO.Compression.ZipFile]::ExtractToDirectory</code>，先建目录、覆盖前清空，并在 powershell.exe 5.1 与 pwsh 下各跑一次 zip 安装回归。0.15.10 修复 #86：<code>install.ps1 -SourcePath</code> 直接接受 release 的 <code>sdd-kit.zip</code>，按扩展名或 ZIP 文件头识别后解压到临时目录、校验 <code>sdd/scripts/sdd.py</code> 再安装；失败信息可执行、临时文件会清理，传目录的行为不变。</p>
           <p class="section-lead">0.15.8 <code>check</code> 非 JSON 模式给出明确结论，失败逐条列出 errors；任务卡片里的 <code>sdd start</code> 可以直接执行；<code>approve</code> / <code>submit-task</code> / <code>complete</code> / <code>resume</code> 统一为可机读信封，空仓库也能通过 <code>next.action</code> 找到下一步。0.15.7 的 PR_BODY <code>Out-of-Scope</code> 统一解析、<code>verify</code> 自动填 AC 覆盖与 Gate 5 结论、FEAT 映射由 <code>sdd index</code> 同步继续保留；0.15.6 的 FEAT 链接片段精确匹配、阶段化提交与证据入库也继续保留。</p>
         </div>
         <div class="status-strip">
           <div class="status-item">
-            <span class="status-label">0.15.10 · 已交付</span>
-            <p class="status-text"><code>-SourcePath sdd-kit.zip</code> 自动解压 · ZIP 文件头识别 · 临时目录清理 · UTF-8 控制台输出 · Windows hook <code>chcp 65001</code> · start-work 默认精简摘要 · <code>--full</code> 完整上下文</p>
+            <span class="status-label">0.15.11 · 已交付</span>
+            <p class="status-text">PowerShell 5.1 zip 安装 · 两参 <code>ExtractToDirectory</code> · pwsh 回归 · 坏 zip 清理 · <code>-SourcePath sdd-kit.zip</code> 自动解压 · ZIP 文件头识别 · UTF-8 控制台输出 · Windows hook <code>chcp 65001</code></p>
             <p class="status-text"><code>check</code> 非 JSON 结论 · 失败 errors 与非零退出 · <code>sdd start</code> In Progress · 统一 <code>{ok, spec, state, errors, next}</code> · 空仓库 <code>next.action=create_spec</code> · <code>approve</code>/<code>submit-task</code>/<code>complete</code>/<code>resume</code> 契约测试 · PR_BODY <code>Out-of-Scope</code> 统一解析 · <code>verify</code> 自动填 AC 覆盖与 Gate 5 结论 · FEAT 映射由 <code>sdd index</code> 同步 · 链接片段精确匹配 <code>#FEAT-xxx</code> · FEAT 列一致性 · 多片段与渲染锚点阻断 · bootstrap 首提交放行 · Spec 单文件提交 · <code>git add</code> 证据提示 · 文件级代码提交判定 · CI Spec 联动检查 <code>T-04</code> · 慢速 body 硬截止 <code>curl --max-time</code> · 对话内一次性口令确认 <code>approve --request/--confirm</code> · 多仓 M-01 · 接入体检 <code>sdd doctor</code></p>
           </div>
           <div class="status-item">
@@ -355,7 +355,7 @@ sdd init</code></pre>
           <span class="brand-name">SDD Kit</span>
         </a>
         <p>把 SDD 装进仓库，让 Agent 按同一套规则交付。</p>
-        <p class="footer-fine">0.15.10 · Apache-2.0 · © 2026 SDD Kit</p>
+        <p class="footer-fine">0.15.11 · Apache-2.0 · © 2026 SDD Kit</p>
       </div>
       <nav class="footer-links" aria-label="文档链接">
         <a href="https://github.com/RyanBrainNew/sdd-kit/blob/main/README.md">README</a>

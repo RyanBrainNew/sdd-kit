@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.15.10。
+> 文中文件路径默认相对仓库根目录。当前版本 0.15.11。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.15.10`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.15.11`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -403,7 +403,8 @@ sdd init
 指定引用。默认安装到 `%LOCALAPPDATA%\sdd-kit`，并把 `bin\` 加入用户 `PATH`。
 离线环境用 `-SourcePath` 指向 release 的 `sdd-kit.zip`：脚本会按 `.zip` 扩展名
 或 ZIP 文件头识别，自动解压到临时目录、校验 `sdd/scripts/sdd.py` 后安装；也接受
-已解压的目录：
+已解压的目录。解压在 Windows PowerShell 5.1 和 pwsh 下都使用两参
+`[IO.Compression.ZipFile]::ExtractToDirectory`，不依赖 `Expand-Archive -Force`：
 
 ```powershell
 gh release download --repo RyanBrainNew/sdd-kit --pattern sdd-kit.zip
@@ -475,10 +476,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.15.10`、`git push origin v0.15.10`。
+2. 提交后打 tag 并推送：`git tag v0.15.11`、`git push origin v0.15.11`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.15.10 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.15.11 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查
