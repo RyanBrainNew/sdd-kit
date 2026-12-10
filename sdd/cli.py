@@ -117,6 +117,48 @@ def _print_human(payload: dict[str, Any]) -> None:
                 print(f"        fix: {item.get('fix')}")
         print(f"[sdd] {payload.get('summary', '')}")
         return
+    if payload.get("kind") == "check":
+        stage = payload.get("stage") or "auto"
+        results = payload.get("specs")
+        if results is None:
+            if payload.get("ok"):
+                print(f"[sdd] check passed (stage={stage})")
+            else:
+                print(f"[sdd] check failed (stage={stage})")
+                for error in payload.get("errors", []):
+                    print(f"- {error}")
+        else:
+            if payload.get("skipped") and not results:
+                print("[sdd] no specs found; skip artifact check")
+            for item in results:
+                item_stage = item.get("stage", stage)
+                if item.get("ok"):
+                    print(
+                        f"[sdd] {item.get('spec')} check passed "
+                        f"(stage={item_stage})"
+                    )
+                else:
+                    print(
+                        f"[sdd] {item.get('spec')} check failed "
+                        f"(stage={item_stage})"
+                    )
+                    for error in item.get("errors", []):
+                        print(f"- {error}")
+                for warning in item.get("warnings", []):
+                    print(f"[sdd] warning: {warning}")
+            if payload.get("ok"):
+                print(f"[sdd] check passed (stage={stage})")
+            else:
+                print(f"[sdd] check failed (stage={stage})")
+        repos = payload.get("repos") or {}
+        if repos and not repos.get("skipped"):
+            if repos.get("ok"):
+                print("[sdd] repos check passed")
+            else:
+                print("[sdd] repos check failed")
+                for error in repos.get("errors", []):
+                    print(f"- {error}")
+        return
     if payload.get("kind") == "recall_check":
         if payload.get("skipped"):
             print(
@@ -448,6 +490,46 @@ def _workspace(args: argparse.Namespace) -> Workspace:
     return Workspace(root, session_key=args.session_key)
 
 
+ENVELOPE_COMMANDS = {"approve", "submit-task", "complete", "resume", "start"}
+
+
+def _apply_envelope(
+    args: argparse.Namespace,
+    workspace: Workspace | None,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Keep the machine-readable envelope stable across commands and failures."""
+    if getattr(args, "command", None) not in ENVELOPE_COMMANDS:
+        return payload
+    next_action = payload.get("next")
+    if not isinstance(next_action, dict):
+        next_action = {}
+    spec = payload.get("spec") or payload.get("spec_id") or getattr(args, "spec", None)
+    if not spec and workspace is not None:
+        try:
+            spec = workspace._resolve_current_spec()
+        except (SddCommandError, ValueError, OSError):
+            spec = None
+    if not next_action and spec and workspace is not None:
+        try:
+            next_action = workspace._agent_next(str(spec))
+        except (SddCommandError, ValueError, OSError):
+            next_action = {}
+    state = payload.get("state") or next_action.get("state")
+    if not state and spec and workspace is not None:
+        try:
+            state = workspace.status(str(spec)).get("state", {}).get("state")
+        except (SddCommandError, ValueError, OSError):
+            state = None
+    result = dict(payload)
+    result["ok"] = bool(payload.get("ok", True))
+    result["spec"] = str(spec) if spec else None
+    result["state"] = str(state) if state else None
+    result["errors"] = list(payload.get("errors") or [])
+    result["next"] = next_action
+    return result
+
+
 def _emit(args: argparse.Namespace, payload: dict[str, Any]) -> None:
     if getattr(args, "json", False):
         _print_json(
@@ -638,6 +720,17 @@ def build_parser() -> argparse.ArgumentParser:
             a.task,
             a.evidence,
             a.commit,
+        )
+    )
+
+    p = sub.add_parser("start", help="mark one implementation task In Progress")
+    p.add_argument("--task", required=True)
+    p.add_argument("--spec")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(
+        func=lambda a, w: w.start(
+            a.spec or w._resolve_current_spec(),
+            a.task,
         )
     )
 
@@ -1199,6 +1292,7 @@ def _run_explorer(args: argparse.Namespace) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    workspace: Workspace | None = None
     if args.command in ("init", "upgrade"):
         kind = args.command
         try:
@@ -1243,6 +1337,7 @@ def main(argv: list[str] | None = None) -> int:
             payload = {"ok": True}
         if not isinstance(payload, dict):
             payload = {"ok": True, "result": payload}
+        payload = _apply_envelope(args, workspace, payload)
         if args.command in {"submit", "submit-task", "verify", "complete"}:
             spec = (
                 payload.get("spec")
@@ -1268,6 +1363,7 @@ def main(argv: list[str] | None = None) -> int:
         if getattr(args, "_explorer", False):
             payload["kind"] = "explorer"
             payload["schema_version"] = 1
+        payload = _apply_envelope(args, workspace, payload)
         if getattr(args, "json", False):
             _print_json(payload)
         else:
