@@ -47,6 +47,14 @@
 
 - Evidence recorded: Task T-003
 
+- Evidence recorded: Task T-004
+
+### Task T-004
+
+- At: 2026-12-10T15:36:05+08:00
+
+python -m unittest tests.test_install_script -v -> 44 passed, exit 0; PS 5.1 and pwsh Range resume both passed
+
 ### Task T-003
 
 - At: 2026-12-10T15:29:47+08:00

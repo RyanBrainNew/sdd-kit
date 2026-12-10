@@ -16,7 +16,7 @@
   },
   "state": "IMPLEMENTING",
   "created_at": "2026-12-10T14:34:05+08:00",
-  "updated_at": "2026-12-10T15:29:47+08:00",
+  "updated_at": "2026-12-10T15:36:05+08:00",
   "pr_url": null,
   "history": [
     {
@@ -204,6 +204,43 @@
       "action": "task_done",
       "task": "T-003",
       "commit": "61dadc6",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:30:42+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-004",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:36:04+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-004",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:36:05+08:00",
+      "evidence": "python -m unittest tests.test_install_script -v -> 44 passed, exit 0; PS 5.1 and pwsh Range resume both passed",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-004",
+      "commit": "b0bb480",
       "role": "implementer"
     }
   ],
