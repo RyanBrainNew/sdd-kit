@@ -881,7 +881,7 @@ class InstallScriptTest(unittest.TestCase):
 )
 class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
     def test_static_server_download_succeeds(self):
-        payload = b"sdd-kit test archive\n"
+        payload = make_zip_bytes(2048)
 
         class ArchiveHandler(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -1250,6 +1250,63 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, output)
                 self.assertIn("retrying in 1s", output)
                 self.assertEqual(server.state.ranges, [0, 4096])
+                self.assertEqual(destination.read_bytes(), payload)
+
+    def test_valid_zip_passes_validation(self):
+        payload = make_zip_bytes(4096)
+        with RangeServer(payload, delay=0.01) as server:
+            with tempfile.TemporaryDirectory() as work:
+                destination = Path(work) / "sdd-kit.zip"
+                result, output = run_powershell_harness(
+                    DOT_SOURCE_SUCCESS_HARNESS,
+                    {
+                        "SDD_TEST_URL": server.url,
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "10",
+                        "SDD_DOWNLOAD_ATTEMPTS": "1",
+                    },
+                )
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn(f"SIZE={len(payload)}", output)
+                self.assertTrue(destination.exists())
+                self.assertEqual(destination.read_bytes(), payload)
+
+    def test_invalid_zip_is_removed(self):
+        payload = b"this is definitely not a zip archive\n"
+        with RangeServer(payload, delay=0.01) as server:
+            with tempfile.TemporaryDirectory() as work:
+                destination = Path(work) / "bad.zip"
+                result, output = run_powershell_harness(
+                    DOT_SOURCE_HARNESS,
+                    {
+                        "SDD_TEST_URL": server.url,
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "10",
+                        "SDD_DOWNLOAD_ATTEMPTS": "1",
+                    },
+                )
+                self.assertNotEqual(result.returncode, 0, output)
+                self.assertIn("zip validation", output)
+                self.assertIn("PARTIAL_EXISTS=False", output)
+                self.assertFalse(destination.exists())
+
+    def test_partial_file_resumes_into_valid_zip(self):
+        payload = make_zip_bytes(8 * 1024)
+        with RangeServer(payload, delay=0.01) as server:
+            with tempfile.TemporaryDirectory() as work:
+                destination = Path(work) / "sdd-kit.zip"
+                destination.write_bytes(payload[:4096])
+                result, output = run_powershell_harness(
+                    DOT_SOURCE_SUCCESS_HARNESS,
+                    {
+                        "SDD_TEST_URL": server.url,
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "10",
+                        "SDD_DOWNLOAD_ATTEMPTS": "1",
+                    },
+                )
+                self.assertEqual(result.returncode, 0, output)
+                self.assertEqual(server.state.ranges[0], 4096)
                 self.assertEqual(destination.read_bytes(), payload)
 
 

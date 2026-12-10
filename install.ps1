@@ -165,6 +165,23 @@ function Test-ZipHeader {
     )
 }
 
+function Test-ZipArchive {
+    param([string]$Path)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem `
+        -ErrorAction Stop
+    $archive = $null
+    try {
+        $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        if ($archive) {
+            $archive.Dispose()
+        }
+    }
+}
+
 function Find-KitSourceRoot {
     param([string]$Root)
     if (Test-Path (Join-Path $Root "sdd/scripts/sdd.py")) {
@@ -618,6 +635,14 @@ function Save-KitArchive {
             Write-Step "Server reports the archive is already complete"
         }
         $size = (Get-Item -LiteralPath $Destination).Length
+        if (-not (Test-ZipArchive $Destination)) {
+            Remove-Item -LiteralPath $Destination -Force `
+                -ErrorAction SilentlyContinue
+            Stop-Install (
+                "Downloaded archive failed zip validation and was " +
+                "removed: $Destination"
+            )
+        }
         Write-Step ("Download complete in {0:N1}s" -f $elapsed)
         Write-Step ("Archive size: {0} bytes" -f $size)
         return $true

@@ -16,6 +16,10 @@
   - 工作目录：仓库根目录
   - 退出码：0
   - 结果：28 tests，28 passed，0 failed，0 skipped（168.685s）
+- `python -m unittest tests.test_install_script.InstallDownloadTimeoutIntegrationTest -v`
+  - 工作目录：仓库根目录
+  - 退出码：0
+  - 结果：9 tests，9 passed，0 failed，0 skipped（36.231s）
 
 ## 3. 结果
 
@@ -23,6 +27,8 @@
 - T-001：慢速 body 超时后部分 zip 保留，长度大于 0。
 - T-001：Range 慢速服务器多轮续传完成，最终文件字节等于服务端 payload；连接中断后从已有字节继续。
 - T-001：404 删除部分文件并返回 false；预算/尝试次数耗尽输出离线安装指引。
+- T-002：有效 zip 通过只读校验并保留；非 zip 内容被删除且安装非零退出。
+- T-002：已有部分文件续传到完整有效 zip 后通过校验，不被误删。
 
 - Evidence recorded: Task T-001
 
