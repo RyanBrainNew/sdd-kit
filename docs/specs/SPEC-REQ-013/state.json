@@ -14,9 +14,9 @@
     "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
     "snapshot": "workflow.json"
   },
-  "state": "IMPLEMENTING",
+  "state": "VERIFYING",
   "created_at": "2026-12-10T14:34:05+08:00",
-  "updated_at": "2026-12-10T15:36:05+08:00",
+  "updated_at": "2026-12-10T16:30:33+08:00",
   "pr_url": null,
   "history": [
     {
@@ -242,6 +242,62 @@
       "task": "T-004",
       "commit": "b0bb480",
       "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:36:41+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-005",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T16:27:31+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-005",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T16:27:31+08:00",
+      "evidence": "python -m unittest discover -s tests -v -> 554 tests, 551 passed, 3 skipped, exit 0; manifest --write -> 0.15.12",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-005",
+      "commit": "434aefb",
+      "role": "implementer"
+    },
+    {
+      "state": "VERIFYING",
+      "at": "2026-12-10T16:30:33+08:00",
+      "evidence": "所有任务完成；T-001..T-005 全部提交并通过目标测试；全量 554 tests OK",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G4",
+      "role": "implementer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/tasks.md#plan",
+          "sha256": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5",
+          "bytes": 12274
+        }
+      ]
     }
   ],
   "artifact_hashes": {
@@ -255,6 +311,9 @@
       "docs/specs/SPEC-REQ-013/design.md": "9d269f672cbdca407d97cc35bdc3ad2eaeb7441aac08ce05b9512b91627c7ac9"
     },
     "G3": {
+      "docs/specs/SPEC-REQ-013/tasks.md#plan": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5"
+    },
+    "G4": {
       "docs/specs/SPEC-REQ-013/tasks.md#plan": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5"
     }
   },
@@ -277,5 +336,5 @@
     }
   ],
   "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
-  "previous_state": "TASKS_READY"
+  "previous_state": "IMPLEMENTING"
 }

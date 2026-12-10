@@ -55,6 +55,14 @@
 
 - Evidence recorded: Task T-004
 
+- Evidence recorded: Task T-005
+
+### Task T-005
+
+- At: 2026-12-10T16:27:31+08:00
+
+python -m unittest discover -s tests -v -> 554 tests, 551 passed, 3 skipped, exit 0; manifest --write -> 0.15.12
+
 ### Task T-004
 
 - At: 2026-12-10T15:36:05+08:00
