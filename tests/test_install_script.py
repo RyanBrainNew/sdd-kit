@@ -951,6 +951,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                         server.state.ranges,
                     )
                 self.assertEqual(destination.read_bytes(), payload)
+                return len(server.state.ranges)
 
     def test_static_server_download_succeeds(self):
         payload = make_zip_bytes(2048)
@@ -1270,18 +1271,21 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
             server.server_close()
 
     def test_range_server_resumes_multiple_rounds(self):
-        self._run_range_resume(POWERSHELL)
+        rounds = self._run_range_resume(POWERSHELL)
+        self.assertGreaterEqual(rounds, 2)
 
     @unittest.skipUnless(
         WINDOWS_POWERSHELL,
         "Windows PowerShell 5.1 is required for this installer test",
     )
     def test_range_server_resumes_under_budget_windows_powershell_5_1(self):
-        self._run_range_resume(WINDOWS_POWERSHELL)
+        rounds = self._run_range_resume(WINDOWS_POWERSHELL)
+        self.assertGreaterEqual(rounds, 2)
 
     @unittest.skipUnless(PWSH, "PowerShell 7 (pwsh) is required")
     def test_range_server_resumes_under_budget_pwsh(self):
-        self._run_range_resume(PWSH)
+        rounds = self._run_range_resume(PWSH)
+        self.assertGreaterEqual(rounds, 2)
 
     def test_server_ignoring_range_returns_complete_file(self):
         payload = make_zip_bytes(8 * 1024)
