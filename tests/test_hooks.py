@@ -1,4 +1,6 @@
+import os
 import subprocess
+import sys
 import unittest
 
 try:
@@ -52,6 +54,25 @@ class HookLogTests(SddFlowBase):
         self.assertEqual(records[-1][1], "pre-commit")
         self.assertEqual(records[-1][2], "block")
         self.assertIn("重复版本", records[-1][3])
+
+    def test_hook_output_is_utf8_without_env_override(self):
+        env = os.environ.copy()
+        env.pop("PYTHONIOENCODING", None)
+        env["PYTHONUTF8"] = "0"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(self.root / "sdd" / "scripts" / "sdd.py"),
+                "hook",
+                "pre-commit",
+            ],
+            cwd=self.root,
+            capture_output=True,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = result.stdout.decode("utf-8")
+        self.assertIn("pre-commit 检查通过", text)
 
     def test_commit_msg_logs_pass_and_block(self):
         self.new_spec()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import os
@@ -359,12 +360,15 @@ class Workspace:
         self,
         spec: str | None = None,
         max_chars: int = 12000,
+        compact: bool = False,
     ) -> dict[str, Any]:
         """Resume the session-bound work item, or select the only active spec."""
         specs = self.list_specs()
         pointer = self.read_pointer()
         if spec:
-            return self._session_payload(spec, specs, max_chars, bind=True)
+            return self._session_payload(
+                spec, specs, max_chars, bind=True, compact=compact
+            )
         if pointer.get("valid") and pointer.get("pointer"):
             bound_spec = str(pointer["pointer"].get("spec"))
             if any(str(item["spec"]) == bound_spec for item in specs):
@@ -374,6 +378,7 @@ class Workspace:
                     max_chars,
                     bind=True,
                     pointer=pointer,
+                    compact=compact,
                 )
         branch_spec = self._branch_spec()
         if branch_spec and any(str(item["spec"]) == branch_spec for item in specs):
@@ -383,6 +388,7 @@ class Workspace:
                 max_chars,
                 bind=True,
                 pointer=pointer if pointer.get("found") else None,
+                compact=compact,
             )
         pending_pr = [
             item
@@ -396,6 +402,7 @@ class Workspace:
                 max_chars,
                 bind=True,
                 pointer=pointer if pointer.get("found") else None,
+                compact=compact,
             )
         if len(specs) == 1:
             return self._session_payload(
@@ -404,6 +411,7 @@ class Workspace:
                 max_chars,
                 bind=True,
                 pointer=pointer if pointer.get("found") else None,
+                compact=compact,
             )
         if not specs:
             return {
@@ -457,27 +465,42 @@ class Workspace:
         max_chars: int,
         bind: bool,
         pointer: dict[str, Any] | None = None,
+        compact: bool = False,
     ) -> dict[str, Any]:
         status = self.status(spec)
         next_action = self._agent_next(spec)
         if bind:
             pointer = {"found": True, "valid": True, "stale": False, "pointer": self.bind_session(spec)}
-        return {
+        payload = {
             "project": self.project_id,
             "ok": True,
             "spec": spec,
             "state": status.get("state", {}).get("state"),
             "errors": [],
-            "status": status,
             "next": next_action,
-            "context": self.context(spec, max_chars),
-            "specs": specs,
             "session": self.session_info(),
-            "pointer": pointer,
-            "loop_contract": self._loop_contract(),
-            "autopilot": self.AUTOPILOT_CONTRACT,
             "human_checkpoint": self._human_checkpoint(spec),
         }
+        if compact:
+            return payload
+        bundle = next_action.get("context_bundle") or {}
+        raw_allowed = (
+            bundle.get("allowed_paths") if isinstance(bundle, dict) else None
+        )
+        allowed_paths = raw_allowed if isinstance(raw_allowed, list) else []
+        payload.update(
+            {
+                "status": status,
+                "context": self.context(
+                    spec, max_chars, allowed_paths=allowed_paths
+                ),
+                "specs": specs,
+                "pointer": pointer,
+                "loop_contract": self._loop_contract(),
+                "autopilot": self.AUTOPILOT_CONTRACT,
+            }
+        )
+        return payload
 
     def start_work(
         self,
@@ -490,6 +513,7 @@ class Workspace:
         risk_labels: Iterable[str] = (),
         product_type: str = "传统产品",
         workflow: str | None = None,
+        full: bool = False,
     ) -> dict[str, Any]:
         """Start or resume a requirement from a work item in one call."""
         existing = next(
@@ -502,16 +526,8 @@ class Workspace:
         )
         if existing:
             spec_id = str(existing["spec"])
-            work_order = self.session(spec_id)
-            return {
-                "resumed": True,
-                "spec_id": spec_id,
-                "work_order": work_order,
-                "driver_prompt": "sdd/prompts/autopilot.md",
-                "autopilot": self.AUTOPILOT_CONTRACT,
-                "session": self.session_info(),
-                "human_checkpoint": self._human_checkpoint(spec_id),
-            }
+            work_order = self.session(spec_id, compact=not full)
+            return self._start_work_payload(True, spec_id, work_order, full)
 
         reserved = self.reserve_spec_id(domain)
         resolved_title = (title or "").strip()
@@ -559,23 +575,59 @@ class Workspace:
             encoding="utf-8",
         )
 
-        work_order = self.session(spec_id)
-        return {
-            "resumed": False,
-            "spec_id": spec_id,
-            "work_order": work_order,
-            "driver_prompt": "sdd/prompts/autopilot.md",
-            "autopilot": self.AUTOPILOT_CONTRACT,
-            "session": self.session_info(),
-            "human_checkpoint": self._human_checkpoint(spec_id),
-            "research_checklist": [
+        work_order = self.session(spec_id, compact=not full)
+        return self._start_work_payload(
+            False,
+            spec_id,
+            work_order,
+            full,
+            research_checklist=[
                 "Read the issue/work item: scope, actors, constraints, examples.",
                 "Run `sdd context` for service cards, contracts, ADRs and glossary.",
                 "Inspect relevant code paths and existing tests.",
                 "Record unknowns in context.md/unknowns.md before asking one blocking question.",
                 "Draft spec.md, then run `sdd submit`. Stop for human approval.",
             ],
+        )
+
+    def _start_work_payload(
+        self,
+        resumed: bool,
+        spec_id: str,
+        work_order: dict[str, Any],
+        full: bool,
+        research_checklist: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if full:
+            payload = {
+                "resumed": resumed,
+                "spec_id": spec_id,
+                "work_order": work_order,
+                "driver_prompt": "sdd/prompts/autopilot.md",
+                "autopilot": self.AUTOPILOT_CONTRACT,
+                "session": self.session_info(),
+                "human_checkpoint": self._human_checkpoint(spec_id),
+            }
+            if research_checklist:
+                payload["research_checklist"] = research_checklist
+            return payload
+        next_action = work_order.get("next") or {}
+        payload = {
+            "resumed": resumed,
+            "spec_id": spec_id,
+            "state": work_order.get("state"),
+            "work_order": {
+                "spec": work_order.get("spec") or spec_id,
+                "state": work_order.get("state"),
+                "next": next_action,
+            },
+            "next": next_action,
+            "prompt_file": next_action.get("prompt_file")
+            or next_action.get("prompt"),
+            "human_checkpoint": work_order.get("human_checkpoint"),
+            "session": work_order.get("session"),
         }
+        return payload
 
     def submit_artifact(
         self,
@@ -1330,12 +1382,18 @@ class Workspace:
         payload["session"] = self.session_info()
         return payload
 
-    def context(self, spec: str | None = None, max_chars: int = 40000) -> dict[str, Any]:
+    def context(
+        self,
+        spec: str | None = None,
+        max_chars: int = 40000,
+        allowed_paths: Iterable[str] | None = None,
+    ) -> dict[str, Any]:
         files: list[dict[str, Any]] = []
-        candidates: list[Path] = []
+        scoped: list[Path] = []
+        global_candidates: list[Path] = []
         context_root = self.root / "sdd" / "context"
         if context_root.is_dir():
-            candidates.extend(
+            global_candidates.extend(
                 path
                 for path in sorted(context_root.rglob("*"))
                 if path.is_file() and path.suffix.lower() in {".md", ".json", ".yaml", ".yml"}
@@ -1345,7 +1403,17 @@ class Workspace:
             for name in ("context.md", "unknowns.md"):
                 path = spec_dir / name
                 if path.is_file():
-                    candidates.append(path)
+                    scoped.append(path)
+        if allowed_paths is None:
+            candidates = [*global_candidates, *scoped]
+        else:
+            allowed = [str(item) for item in allowed_paths if str(item).strip()]
+            candidates = [
+                path
+                for path in global_candidates
+                if self._context_path_relevant(path, allowed)
+            ]
+            candidates.extend(scoped)
         remaining = max_chars
         for path in candidates:
             if remaining <= 0:
@@ -1364,6 +1432,7 @@ class Workspace:
             "project": self.project_id,
             "spec": spec,
             "files": files,
+            "filtered": allowed_paths is not None,
             "note": (
                 "No context files found. Add sdd/context/services/*.md, "
                 "sdd/context/adr/*.md, sdd/context/contracts/*, or "
@@ -1372,6 +1441,28 @@ class Workspace:
                 else ""
             ),
         }
+
+    def _context_path_relevant(self, path: Path, allowed: list[str]) -> bool:
+        patterns = [
+            raw.replace("\\", "/").strip()
+            for raw in allowed
+            if raw.strip()
+        ]
+        if not patterns:
+            return False
+        relative = path.relative_to(self.root).as_posix()
+        for pattern in patterns:
+            if (
+                relative == pattern
+                or relative.startswith(pattern.rstrip("/") + "/")
+                or fnmatch.fnmatch(relative, pattern)
+            ):
+                return True
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            return False
+        return any(item in text for item in patterns)
 
     def health(self) -> dict[str, Any]:
         return {

@@ -64,6 +64,9 @@ python -m sdd resume --json
 python -m sdd start-work --work-item srdcloud-553377 --json
 ```
 
+默认只返回 `work_order.next`、`prompt_file` 和必需状态，避免把无关上下文带进
+对话；需要完整上下文时加 `--full`。DRAFT 阶段只注入与允许路径相关的上下文。
+
 `resume` 的查找顺序：
 
 1. `.sdd/runtime/sessions/` 中当前会话绑定的 Spec；
