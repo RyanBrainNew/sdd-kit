@@ -666,6 +666,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="传统产品",
         choices=["传统产品", "AI辅助·L2", "AI增强·L3", "AI原生·L4"],
     )
+    p.add_argument(
+        "--full",
+        action="store_true",
+        help="return the full work order, including context files",
+    )
     p.add_argument("--json", action="store_true")
     p.set_defaults(
         func=lambda a, w: w.start_work(
@@ -678,6 +683,7 @@ def build_parser() -> argparse.ArgumentParser:
             risk_labels=a.risk_label,
             product_type=a.product_type,
             workflow=a.workflow,
+            full=a.full,
         )
     )
 
@@ -1290,7 +1296,19 @@ def _run_explorer(args: argparse.Namespace) -> dict[str, Any]:
     return payload
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
     args = build_parser().parse_args(argv)
     workspace: Workspace | None = None
     if args.command in ("init", "upgrade"):

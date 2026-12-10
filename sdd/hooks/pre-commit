@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "${OS:-}" == "Windows_NT" ]]; then
+  chcp.com 65001 >/dev/null 2>&1 || true
+fi
+export PYTHONIOENCODING=utf-8
+
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
   echo '[SDD-HOOK][BLOCK] 当前目录不是 Git 仓库' >&2
   exit 2

@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -434,6 +435,60 @@ class CliTest(unittest.TestCase):
             ).read_text(encoding="utf-8")
         )
         self.assertEqual(snapshot["name"], "l2-hotfix")
+
+    def test_start_work_default_is_slim_and_full_adds_scoped_context(self):
+        started = self.start("srdcloud-553381", "订单取消精简输出")
+        spec = started["spec_id"]
+        self.assertEqual(started["state"], "DRAFT")
+        self.assertEqual(started["work_order"]["next"]["action"], "write_spec")
+        self.assertEqual(
+            started["prompt_file"], "sdd/prompts/spec.md"
+        )
+        self.assertNotIn("context", started)
+        self.assertNotIn("context", started["work_order"])
+
+        full = self.run_cli(
+            "start-work",
+            "--work-item",
+            "srdcloud-553382",
+            "--title",
+            "订单取消完整输出",
+            "--domain",
+            "ORDER",
+            "--full",
+        )
+        full_spec = full["spec_id"]
+        context = full["work_order"]["context"]
+        self.assertTrue(context["filtered"])
+        paths = {item["path"] for item in context["files"]}
+        self.assertIn(f"docs/specs/{full_spec}/context.md", paths)
+        self.assertFalse(
+            any(path.startswith("sdd/context/") for path in paths)
+        )
+
+    def test_status_output_is_utf8_without_env_override(self):
+        started = self.start("srdcloud-553383", "订单取消编码")
+        env = os.environ.copy()
+        env.pop("PYTHONIOENCODING", None)
+        env["PYTHONUTF8"] = "0"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "sdd",
+                "--root",
+                str(self.root),
+                "status",
+                "--spec",
+                started["spec_id"],
+            ],
+            cwd=KIT_ROOT,
+            capture_output=True,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = result.stdout.decode("utf-8")
+        self.assertIn("订单取消编码", text)
 
     def test_start_work_rejects_unknown_workflow_and_lists_presets(self):
         result = self.run_cli(

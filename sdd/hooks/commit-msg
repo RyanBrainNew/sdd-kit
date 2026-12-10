@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "${OS:-}" == "Windows_NT" ]]; then
+  chcp.com 65001 >/dev/null 2>&1 || true
+fi
+export PYTHONIOENCODING=utf-8
+
 message_file=${1:-}
 if [[ -z "$message_file" || ! -f "$message_file" ]]; then
   echo '[SDD-COMMIT][BLOCK] Git 未提供有效的 Commit Message 文件' >&2
