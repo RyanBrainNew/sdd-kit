@@ -38,6 +38,7 @@ function Write-Step {
 $script:DownloadTimeoutSec = $TimeoutSec
 $script:DownloadAttemptTimeoutSec = $AttemptTimeoutSec
 $script:DownloadMaxAttempts = $MaxAttempts
+$script:DownloadProgressIntervalSec = 10
 if (
     -not $PSBoundParameters.ContainsKey("TimeoutSec") -and
     $env:SDD_DOWNLOAD_TIMEOUT
@@ -293,6 +294,53 @@ function New-CurlProcessStartInfo {
     return $info
 }
 
+function Get-DownloadTotalBytes {
+    param([string]$HeaderPath)
+    if (-not (Test-Path -LiteralPath $HeaderPath)) {
+        return [long]0
+    }
+    try {
+        $text = [IO.File]::ReadAllText($HeaderPath)
+    } catch {
+        return [long]0
+    }
+    $ranges = [regex]::Matches(
+        $text,
+        "(?im)^Content-Range:\s*bytes\s+\d+-\d+/(\d+)\s*$"
+    )
+    if ($ranges.Count -gt 0) {
+        return [long]$ranges[$ranges.Count - 1].Groups[1].Value
+    }
+    $statuses = [regex]::Matches($text, "(?im)^HTTP/\S+\s+(\d{3})")
+    $status = 0
+    if ($statuses.Count -gt 0) {
+        $status = [int]$statuses[$statuses.Count - 1].Groups[1].Value
+    }
+    if ($status -eq 206) {
+        return [long]0
+    }
+    $lengths = [regex]::Matches($text, "(?im)^Content-Length:\s*(\d+)\s*$")
+    if ($lengths.Count -gt 0) {
+        return [long]$lengths[$lengths.Count - 1].Groups[1].Value
+    }
+    return [long]0
+}
+
+function Format-DownloadProgress {
+    param(
+        [long]$Bytes,
+        [long]$TotalBytes = 0
+    )
+    if ($TotalBytes -gt 0) {
+        $percent = [Math]::Round(($Bytes * 100.0 / $TotalBytes), 1)
+        return (
+            "Download progress: {0:N0} / {1:N0} bytes ({2:N1}%)" -f
+            $Bytes, $TotalBytes, $percent
+        )
+    }
+    return ("Download progress: {0:N0} bytes" -f $Bytes)
+}
+
 function Invoke-CurlProcessOnce {
     param(
         [string]$CurlPath,
@@ -335,8 +383,24 @@ function Invoke-CurlProcessOnce {
     [void]$process.Start()
     $stdoutTask = $process.StandardOutput.ReadToEndAsync()
     $stderrTask = $process.StandardError.ReadToEndAsync()
+    $lastProgressAt = [DateTime]::UtcNow
+    $lastProgressBytes = [long]-1
     while (-not $process.HasExited) {
         Start-Sleep -Milliseconds 250
+        $now = [DateTime]::UtcNow
+        if (
+            ($now - $lastProgressAt).TotalSeconds -ge
+            $script:DownloadProgressIntervalSec
+        ) {
+            $currentBytes = Get-SafeFileLength $Destination
+            if ($currentBytes -ne $lastProgressBytes) {
+                $totalBytes = Get-DownloadTotalBytes $headerPath
+                Write-Step (Format-DownloadProgress `
+                    -Bytes $currentBytes -TotalBytes $totalBytes)
+                $lastProgressBytes = $currentBytes
+            }
+            $lastProgressAt = $now
+        }
     }
     $process.WaitForExit()
     $stdout = $stdoutTask.Result

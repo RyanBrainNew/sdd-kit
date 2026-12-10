@@ -383,6 +383,26 @@ Write-Host (
         Get-DownloadAttemptTimeout -RemainingSec 5 -AttemptLimitSec 60
     )
 )
+Write-Host (
+    "PROGRESS_KNOWN={0}" -f (
+        Format-DownloadProgress -Bytes 512 -TotalBytes 1024
+    )
+)
+Write-Host (
+    "PROGRESS_UNKNOWN={0}" -f (
+        Format-DownloadProgress -Bytes 512
+    )
+)
+"""
+
+DOT_SOURCE_PROGRESS_HARNESS = r"""
+$ErrorActionPreference = "Stop"
+. (Join-Path $env:SDD_TEST_KIT "install.ps1")
+$script:DownloadProgressIntervalSec = 1
+Save-KitArchive -Url $env:SDD_TEST_URL -Destination $env:SDD_TEST_DEST
+Write-Host (
+    "SIZE={0}" -f (Get-Item -LiteralPath $env:SDD_TEST_DEST).Length
+)
 """
 
 
@@ -770,6 +790,29 @@ class InstallScriptTest(unittest.TestCase):
         result, output = self._run_config_harness()
         self.assertEqual(result.returncode, 0, output)
         self.assertIn("LIMIT=5", output)
+
+    def test_progress_format_known_total(self):
+        result, output = self._run_config_harness()
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn(
+            "PROGRESS_KNOWN=Download progress: "
+            "512 / 1,024 bytes (50.0%)",
+            output,
+        )
+
+    def test_progress_format_unknown_total(self):
+        result, output = self._run_config_harness()
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn(
+            "PROGRESS_UNKNOWN=Download progress: 512 bytes",
+            output,
+        )
+        unknown_line = [
+            line for line in output.splitlines()
+            if line.startswith("PROGRESS_UNKNOWN=")
+        ]
+        self.assertTrue(unknown_line, output)
+        self.assertNotIn("%", unknown_line[0])
 
     def test_embedded_version_matches_repository_version(self):
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(
@@ -1307,6 +1350,31 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, output)
                 self.assertEqual(server.state.ranges[0], 4096)
+                self.assertEqual(destination.read_bytes(), payload)
+
+    def test_slow_download_prints_progress(self):
+        payload = make_zip_bytes(12 * 1024)
+        with RangeServer(payload, chunk_size=1024, delay=0.2) as server:
+            with tempfile.TemporaryDirectory() as work:
+                destination = Path(work) / "sdd-kit.zip"
+                result, output = run_powershell_harness(
+                    DOT_SOURCE_PROGRESS_HARNESS,
+                    {
+                        "SDD_TEST_URL": server.url,
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "20",
+                        "SDD_DOWNLOAD_ATTEMPTS": "5",
+                        "SDD_DOWNLOAD_ATTEMPT_TIMEOUT": "2",
+                    },
+                    timeout=60,
+                )
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("Download progress:", output)
+                self.assertRegex(
+                    output,
+                    r"Download progress: [0-9,]+ / [0-9,]+ bytes "
+                    r"\([0-9]+\.[0-9]%\)",
+                )
                 self.assertEqual(destination.read_bytes(), payload)
 
 

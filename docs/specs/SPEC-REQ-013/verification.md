@@ -20,6 +20,10 @@
   - 工作目录：仓库根目录
   - 退出码：0
   - 结果：9 tests，9 passed，0 failed，0 skipped（36.231s）
+- `python -m unittest tests.test_install_script.InstallScriptTest tests.test_install_script.InstallDownloadTimeoutIntegrationTest -v`
+  - 工作目录：仓库根目录
+  - 退出码：0
+  - 结果：34 tests，34 passed，0 failed，0 skipped（154.182s）
 
 ## 3. 结果
 
@@ -29,6 +33,7 @@
 - T-001：404 删除部分文件并返回 false；预算/尝试次数耗尽输出离线安装指引。
 - T-002：有效 zip 通过只读校验并保留；非 zip 内容被删除且安装非零退出。
 - T-002：已有部分文件续传到完整有效 zip 后通过校验，不被误删。
+- T-003：慢速下载在 1 秒测试间隔下输出已下载字节与百分比；总大小未知时只输出字节数。
 
 - Evidence recorded: Task T-001
 
