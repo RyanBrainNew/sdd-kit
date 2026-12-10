@@ -26,7 +26,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$script:EmbeddedVersion = "0.15.9"
+$script:EmbeddedVersion = "0.15.10"
 
 function Write-Step {
     param([string]$Message)
@@ -88,6 +88,50 @@ function Get-KitVersion {
     return $script:EmbeddedVersion
 }
 
+function Test-ZipHeader {
+    param([string]$Path)
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+    } catch {
+        return $false
+    }
+    try {
+        $buffer = New-Object byte[] 4
+        try {
+            $read = $stream.Read($buffer, 0, $buffer.Length)
+        } catch {
+            return $false
+        }
+    } finally {
+        $stream.Dispose()
+    }
+    if ($read -lt 4) {
+        return $false
+    }
+    return (
+        $buffer[0] -eq 0x50 -and
+        $buffer[1] -eq 0x4B -and
+        (
+            ($buffer[2] -eq 0x03 -and $buffer[3] -eq 0x04) -or
+            ($buffer[2] -eq 0x05 -and $buffer[3] -eq 0x06) -or
+            ($buffer[2] -eq 0x07 -and $buffer[3] -eq 0x08)
+        )
+    )
+}
+
+function Find-KitSourceRoot {
+    param([string]$Root)
+    if (Test-Path (Join-Path $Root "sdd/scripts/sdd.py")) {
+        return $Root
+    }
+    foreach ($entry in @(Get-ChildItem -LiteralPath $Root -Directory -Force)) {
+        if (Test-Path (Join-Path $entry.FullName "sdd/scripts/sdd.py")) {
+            return $entry.FullName
+        }
+    }
+    return ""
+}
+
 function Get-CurlCommand {
     if ($env:SDD_CURL) {
         if (-not (Test-Path -LiteralPath $env:SDD_CURL)) {
@@ -105,7 +149,7 @@ function Get-CurlCommand {
     }
     Stop-Install (
         "curl or curl.exe is required for downloads; " +
-        "use -SourcePath <dir> to install offline."
+        "use -SourcePath <sdd-kit.zip|dir> to install offline."
     )
 }
 
@@ -245,11 +289,11 @@ function New-DownloadFailureMessage {
         ("Error detail: {0}" -f $Info.Message),
         (
             "Check your proxy or network, or download sdd-kit.zip " +
-            "manually and install it offline with -SourcePath <dir>."
+            "manually and install it offline with " +
+            "-SourcePath <sdd-kit.zip>."
         ),
         ("  gh release download --repo {0} --pattern sdd-kit.zip" -f $Repo),
-        "  Expand-Archive .\sdd-kit.zip -DestinationPath .\sdd-kit",
-        "  .\install.ps1 -SourcePath .\sdd-kit -Force"
+        "  .\install.ps1 -SourcePath .\sdd-kit.zip -Force"
     )
     return ($lines -join [Environment]::NewLine)
 }
@@ -419,10 +463,41 @@ try {
     $sourceRoot = ""
     if ($SourcePath) {
         $candidate = (Resolve-Path -LiteralPath $SourcePath).Path
-        if (-not (Test-Path (Join-Path $candidate "sdd/scripts/sdd.py"))) {
-            Stop-Install "SourcePath is not an sdd-kit checkout: $candidate"
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $isZip = [IO.Path]::GetExtension($candidate) -ieq ".zip"
+            if (-not $isZip) {
+                $isZip = Test-ZipHeader $candidate
+            }
+            if (-not $isZip) {
+                Stop-Install (
+                    "SourcePath must be an sdd-kit directory or .zip " +
+                    "archive: $candidate"
+                )
+            }
+            Write-Step "Extracting local archive $candidate"
+            $extract = Join-Path $temp "source"
+            try {
+                Expand-Archive -LiteralPath $candidate `
+                    -DestinationPath $extract -Force
+            } catch {
+                Stop-Install (
+                    "Could not extract SourcePath archive " +
+                    "${candidate}: $($_.Exception.Message)"
+                )
+            }
+            $sourceRoot = Find-KitSourceRoot $extract
+            if (-not $sourceRoot) {
+                Stop-Install (
+                    "SourcePath archive does not look like sdd-kit: " +
+                    $candidate
+                )
+            }
+        } else {
+            if (-not (Test-Path (Join-Path $candidate "sdd/scripts/sdd.py"))) {
+                Stop-Install "SourcePath is not an sdd-kit checkout: $candidate"
+            }
+            $sourceRoot = $candidate
         }
-        $sourceRoot = $candidate
         Write-Step "Using local source $sourceRoot"
     } else {
         $zip = Join-Path $temp "sdd-kit.zip"
