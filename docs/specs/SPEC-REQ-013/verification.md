@@ -24,6 +24,14 @@
 - T-001：Range 慢速服务器多轮续传完成，最终文件字节等于服务端 payload；连接中断后从已有字节继续。
 - T-001：404 删除部分文件并返回 false；预算/尝试次数耗尽输出离线安装指引。
 
+- Evidence recorded: Task T-001
+
+### Task T-001
+
+- At: 2026-12-10T15:17:37+08:00
+
+python -m unittest tests.test_install_script.InstallScriptTest tests.test_install_script.InstallDownloadTimeoutIntegrationTest -v -> 28 passed, exit 0
+
 ## 4. 未运行
 
 None。
