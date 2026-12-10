@@ -39,6 +39,14 @@
 
 - Evidence recorded: Task T-002
 
+- Evidence recorded: Task T-003
+
+### Task T-003
+
+- At: 2026-12-10T15:29:47+08:00
+
+python -m unittest tests.test_install_script.InstallScriptTest tests.test_install_script.InstallDownloadTimeoutIntegrationTest -v -> 34 passed, exit 0
+
 ### Task T-002
 
 - At: 2026-12-10T15:21:54+08:00
