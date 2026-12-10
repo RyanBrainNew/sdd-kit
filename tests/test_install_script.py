@@ -13,6 +13,7 @@ from pathlib import Path
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
+PWSH = shutil.which("pwsh")
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 WINDOWS_POWERSHELL = shutil.which("powershell")
 CURL = shutil.which("curl.exe") or shutil.which("curl")
@@ -283,7 +284,7 @@ class InstallScriptTest(unittest.TestCase):
             ]
             return result, output, urls, timeouts, install_dir.exists()
 
-    def _run_source_installer(self, source_path):
+    def _run_source_installer(self, source_path, runtime=None):
         with tempfile.TemporaryDirectory() as work:
             work_path = Path(work)
             url_log = work_path / "urls.log"
@@ -307,7 +308,7 @@ class InstallScriptTest(unittest.TestCase):
             )
             result = subprocess.run(
                 [
-                    POWERSHELL,
+                    runtime or POWERSHELL,
                     "-NoProfile",
                     "-NonInteractive",
                     "-ExecutionPolicy",
@@ -517,6 +518,37 @@ class InstallScriptTest(unittest.TestCase):
         self.assertEqual(state["urls"], [], output)
         self.assertEqual(state["leftover_temp"], [], output)
 
+    @unittest.skipUnless(
+        WINDOWS_POWERSHELL,
+        "Windows PowerShell 5.1 is required for this installer test",
+    )
+    def test_source_path_zip_installs_with_windows_powershell_5_1(self):
+        result, output, state = self._run_source_installer(
+            self.archive,
+            runtime=WINDOWS_POWERSHELL,
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("Extracting local archive", output)
+        self.assertIn("Installed sdd", output)
+        self.assertTrue(state["installed"], output)
+        self.assertTrue(state["kit_script"], output)
+        self.assertTrue(state["shim"], output)
+        self.assertEqual(state["leftover_temp"], [], output)
+
+    @unittest.skipUnless(PWSH, "PowerShell 7 (pwsh) is required")
+    def test_source_path_zip_installs_with_pwsh(self):
+        result, output, state = self._run_source_installer(
+            self.archive,
+            runtime=PWSH,
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("Extracting local archive", output)
+        self.assertIn("Installed sdd", output)
+        self.assertTrue(state["installed"], output)
+        self.assertTrue(state["kit_script"], output)
+        self.assertTrue(state["shim"], output)
+        self.assertEqual(state["leftover_temp"], [], output)
+
     def test_source_path_zip_detected_by_header(self):
         result, output, state = self._run_source_installer(self.header_archive)
         self.assertEqual(result.returncode, 0, output)
@@ -533,12 +565,21 @@ class InstallScriptTest(unittest.TestCase):
         self.assertEqual(state["leftover_temp"], [], output)
 
     def test_source_path_corrupt_zip_fails(self):
-        result, output, state = self._run_source_installer(self.corrupt_archive)
-        self.assertNotEqual(result.returncode, 0, output)
-        self.assertIn("Could not extract SourcePath archive", output)
-        self.assertIn(str(self.corrupt_archive), output)
-        self.assertFalse(state["installed"], output)
-        self.assertEqual(state["leftover_temp"], [], output)
+        runtimes = []
+        for runtime in (WINDOWS_POWERSHELL, PWSH):
+            if runtime and runtime not in runtimes:
+                runtimes.append(runtime)
+        for runtime in runtimes or [POWERSHELL]:
+            with self.subTest(powershell=Path(runtime).name):
+                result, output, state = self._run_source_installer(
+                    self.corrupt_archive,
+                    runtime=runtime,
+                )
+                self.assertNotEqual(result.returncode, 0, output)
+                self.assertIn("Could not extract SourcePath archive", output)
+                self.assertIn(str(self.corrupt_archive), output)
+                self.assertFalse(state["installed"], output)
+                self.assertEqual(state["leftover_temp"], [], output)
 
     def test_source_path_plain_file_fails_with_clear_message(self):
         result, output, state = self._run_source_installer(
@@ -903,6 +944,7 @@ class InstallScriptStaticTest(unittest.TestCase):
             "proxy or network",
             "Test-ZipHeader",
             "Find-KitSourceRoot",
+            "[IO.Compression.ZipFile]::ExtractToDirectory",
             "Extracting local archive",
             "SourcePath archive does not look like sdd-kit",
             "SetEnvironmentVariable(\"Path\"",
@@ -911,6 +953,7 @@ class InstallScriptStaticTest(unittest.TestCase):
             "sdd init",
         ):
             self.assertIn(expected, text)
+        self.assertNotIn("Expand-Archive", text)
 
     def test_windows_command_shim_uses_launcher(self):
         text = (KIT_ROOT / "bin" / "sdd.cmd").read_text(encoding="utf-8")

@@ -26,7 +26,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$script:EmbeddedVersion = "0.15.10"
+$script:EmbeddedVersion = "0.15.11"
 
 function Write-Step {
     param([string]$Message)
@@ -130,6 +130,23 @@ function Find-KitSourceRoot {
         }
     }
     return ""
+}
+
+function Expand-ZipArchive {
+    param(
+        [string]$ArchivePath,
+        [string]$DestinationPath
+    )
+    if (Test-Path -LiteralPath $DestinationPath) {
+        Remove-Item -LiteralPath $DestinationPath -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $DestinationPath -Force | Out-Null
+    Add-Type -AssemblyName System.IO.Compression.FileSystem `
+        -ErrorAction Stop
+    [IO.Compression.ZipFile]::ExtractToDirectory(
+        $ArchivePath,
+        $DestinationPath
+    )
 }
 
 function Get-CurlCommand {
@@ -477,8 +494,8 @@ try {
             Write-Step "Extracting local archive $candidate"
             $extract = Join-Path $temp "source"
             try {
-                Expand-Archive -LiteralPath $candidate `
-                    -DestinationPath $extract -Force
+                Expand-ZipArchive -ArchivePath $candidate `
+                    -DestinationPath $extract
             } catch {
                 Stop-Install (
                     "Could not extract SourcePath archive " +
@@ -541,7 +558,14 @@ try {
         }
 
         $extract = Join-Path $temp "extract"
-        Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
+        try {
+            Expand-ZipArchive -ArchivePath $zip -DestinationPath $extract
+        } catch {
+            Stop-Install (
+                "Could not extract downloaded archive " +
+                "${zip}: $($_.Exception.Message)"
+            )
+        }
         $sourceRoot = Get-ChildItem -LiteralPath $extract -Directory -Force |
             Select-Object -First 1 -ExpandProperty FullName
         if (

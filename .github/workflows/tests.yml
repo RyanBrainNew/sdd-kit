@@ -81,6 +81,27 @@ jobs:
           }
           Write-Host "Installed shim: $shim"
 
+      - name: Install sdd-kit from zip (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'sdd-kit.zip'
+          $installDir = Join-Path $env:RUNNER_TEMP 'sdd-kit-ps51'
+          $installer = Join-Path $env:GITHUB_WORKSPACE 'install.ps1'
+          Compress-Archive -Path (Join-Path $env:GITHUB_WORKSPACE 'sdd') `
+            -DestinationPath $zip -Force
+          & $installer -SourcePath $zip -InstallDir $installDir `
+            -NoPath -Force
+          $shim = Join-Path $installDir 'bin\sdd.cmd'
+          if (-not (Test-Path -LiteralPath $shim)) {
+            throw "missing installed shim: $shim"
+          }
+          $version = (& $shim --version).Trim()
+          if ($LASTEXITCODE -ne 0) {
+            throw "installed sdd --version exited with $LASTEXITCODE"
+          }
+          Write-Host "Windows PowerShell 5.1 zip install: sdd $version"
+
       - name: Assert installed sdd.cmd --version
         shell: pwsh
         run: |
