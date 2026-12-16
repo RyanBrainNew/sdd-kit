@@ -14,9 +14,9 @@
     "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
     "snapshot": "workflow.json"
   },
-  "state": "VERIFYING",
+  "state": "PR_READY",
   "created_at": "2026-12-10T14:34:05+08:00",
-  "updated_at": "2026-12-10T16:30:33+08:00",
+  "updated_at": "2026-12-16T10:02:30+08:00",
   "pr_url": null,
   "history": [
     {
@@ -298,6 +298,25 @@
           "bytes": 12274
         }
       ]
+    },
+    {
+      "state": "PR_READY",
+      "at": "2026-12-16T10:02:30+08:00",
+      "evidence": "全量 python -m unittest discover -s tests -v exit 0；G5 10/10 通过；新增 -Proxy/SDD_PROXY/HTTPS_PROXY 与本地代理安装回归 7 项通过",
+      "actor": "agent",
+      "session": "3447613b7fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G5",
+      "role": "verifier",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/verification.md",
+          "sha256": "e14da5ae42f47b072757152cc95e513e4640dec0c61de544c733b774c3f919e8",
+          "bytes": 73705
+        }
+      ]
     }
   ],
   "artifact_hashes": {
@@ -315,6 +334,9 @@
     },
     "G4": {
       "docs/specs/SPEC-REQ-013/tasks.md#plan": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5"
+    },
+    "G5": {
+      "docs/specs/SPEC-REQ-013/verification.md": "e14da5ae42f47b072757152cc95e513e4640dec0c61de544c733b774c3f919e8"
     }
   },
   "approved_spec_digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
@@ -336,5 +358,5 @@
     }
   ],
   "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
-  "previous_state": "IMPLEMENTING"
+  "previous_state": "VERIFYING"
 }

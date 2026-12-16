@@ -10,3 +10,4 @@
 | G4 | VERIFYING | auto | FAILED | 所有任务完成；T-001..T-005 全部提交并通过目标测试；全量 554 tests OK | 2026-12-10T16:28:38+08:00 |
 | G4 | VERIFYING | auto | FAILED | 所有任务完成；T-001..T-005 全部提交并通过目标测试；全量 554 tests OK | 2026-12-10T16:28:52+08:00 |
 | G4 | VERIFYING | auto | PASS | 所有任务完成；T-001..T-005 全部提交并通过目标测试；全量 554 tests OK | 2026-12-10T16:30:33+08:00 |
+| G5 | PR_READY | auto | PASS | 全量 python -m unittest discover -s tests -v exit 0；G5 10/10 通过；新增 -Proxy/SDD_PROXY/HTTPS_PROXY 与本地代理安装回归 7 项通过 | 2026-12-16T10:02:26+08:00 |
