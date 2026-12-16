@@ -46,7 +46,7 @@ irm https://raw.githubusercontent.com/RyanBrainNew/sdd-kit/main/install.ps1 | ie
 cd <你的仓库>
 sdd init
 ```
-下载通过 `curl` / `curl.exe` 的 `--max-time` 做硬截止，覆盖响应头和响应体；默认总预算 300 秒、单次尝试 60 秒，重试和脚本重跑都用 `--continue-at -` 从已下载字节续传，不再从头下载。部分文件保留在临时缓存里，只有 404 或下载后 zip 校验失败才删除；每 10 秒打印已下载字节/百分比。可用 `-TimeoutSec` / `SDD_DOWNLOAD_TIMEOUT` 调整总预算，用 `-AttemptTimeoutSec` / `SDD_DOWNLOAD_ATTEMPT_TIMEOUT` 调整单次尝试；失败时按提示检查代理/网络，或下载 release 的 `sdd-kit.zip` 后直接用 `-SourcePath .\sdd-kit.zip` 离线安装（也接受解压后的目录）。`sdd init` 会自动探测测试命令（含 `app/` 等任意深度 `package.json`，按 test → typecheck → lint → build 兜底）；探测到就写进 `sdd/config.json`，可用 `--test-command` 覆盖。
+下载通过 `curl` / `curl.exe` 的 `--max-time` 做硬截止，覆盖响应头和响应体；默认总预算 300 秒、单次尝试 60 秒，重试和脚本重跑都用 `--continue-at -` 从已下载字节续传，不再从头下载。部分文件保留在临时缓存里，只有 404 或下载后 zip 校验失败才删除；每 10 秒打印已下载字节/百分比。可用 `-TimeoutSec` / `SDD_DOWNLOAD_TIMEOUT` 调整总预算，用 `-AttemptTimeoutSec` / `SDD_DOWNLOAD_ATTEMPT_TIMEOUT` 调整单次尝试；需要代理时用 `-Proxy <url>` 或 `SDD_PROXY`（优先于 `HTTPS_PROXY`），地址原样传给 curl `--proxy`。失败时按提示检查代理/网络，或下载 release 的 `sdd-kit.zip` 后直接用 `-SourcePath .\sdd-kit.zip` 离线安装（也接受解压后的目录）。`sdd init` 会自动探测测试命令（含 `app/` 等任意深度 `package.json`，按 test → typecheck → lint → build 兜底）；探测到就写进 `sdd/config.json`，可用 `--test-command` 覆盖。
 
 ### ② 对 Agent 说一句话
 > 用 sdd 开始做订单导出功能

@@ -14,6 +14,7 @@ param(
         ) "sdd-kit"
     ),
     [string]$SourcePath,
+    [string]$Proxy,
     [switch]$NoPath,
     [switch]$Force,
     [ValidateRange(1, 3600)]
@@ -39,6 +40,7 @@ $script:DownloadTimeoutSec = $TimeoutSec
 $script:DownloadAttemptTimeoutSec = $AttemptTimeoutSec
 $script:DownloadMaxAttempts = $MaxAttempts
 $script:DownloadProgressIntervalSec = 10
+$script:DownloadProxy = ""
 if (
     -not $PSBoundParameters.ContainsKey("TimeoutSec") -and
     $env:SDD_DOWNLOAD_TIMEOUT
@@ -96,6 +98,18 @@ if (
             "'$env:SDD_DOWNLOAD_ATTEMPTS'; using $script:DownloadMaxAttempts"
         )
     }
+}
+if ($PSBoundParameters.ContainsKey("Proxy")) {
+    $script:DownloadProxy = $Proxy
+} elseif ($env:SDD_PROXY) {
+    $script:DownloadProxy = $env:SDD_PROXY
+} elseif ($env:HTTPS_PROXY) {
+    $script:DownloadProxy = $env:HTTPS_PROXY
+} elseif ($env:https_proxy) {
+    $script:DownloadProxy = $env:https_proxy
+}
+if ($script:DownloadProxy) {
+    Write-Step "Using proxy $script:DownloadProxy"
 }
 
 function Stop-Install {
@@ -361,6 +375,9 @@ function Invoke-CurlProcessOnce {
         "--max-time",
         [string]$TimeoutSec
     )
+    if ($script:DownloadProxy) {
+        $arguments += @("--proxy", [string]$script:DownloadProxy)
+    }
     if ($Resume) {
         $arguments += @("--continue-at", "-")
     }
@@ -563,8 +580,9 @@ function New-DownloadFailureMessage {
         ("Error detail: {0}" -f $Info.Message),
         ("Total download budget: {0}s" -f $BudgetSec),
         (
-            "Check your proxy or network, or download sdd-kit.zip " +
-            "manually and install it offline with " +
+            "Check your proxy or network, pass -Proxy <url> " +
+            "(or set SDD_PROXY / HTTPS_PROXY), or download " +
+            "sdd-kit.zip manually and install it offline with " +
             "-SourcePath <sdd-kit.zip>."
         ),
         ("  gh release download --repo {0} --pattern sdd-kit.zip" -f $Repo),

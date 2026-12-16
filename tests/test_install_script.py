@@ -1,4 +1,5 @@
 import io
+import http.client
 import os
 import re
 import shutil
@@ -11,6 +12,7 @@ import unittest
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +20,25 @@ PWSH = shutil.which("pwsh")
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 WINDOWS_POWERSHELL = shutil.which("powershell")
 CURL = shutil.which("curl.exe") or shutil.which("curl")
+
+PROXY_ENV_NAMES = (
+    "SDD_PROXY",
+    "HTTPS_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+    "NO_PROXY",
+    "no_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+)
+
+
+def clean_env():
+    env = os.environ.copy()
+    for name in PROXY_ENV_NAMES:
+        env.pop(name, None)
+    return env
 
 
 def make_zip_bytes(size=16 * 1024):
@@ -145,11 +166,84 @@ class RangeServer:
             self.server.server_close()
 
 
+class ForwardProxy:
+    def __init__(self, origin_port):
+        self.origin_port = origin_port
+        self.seen = []
+        self.stop = threading.Event()
+        self.server = None
+        self.thread = None
+
+    def __enter__(self):
+        origin_port = self.origin_port
+        seen = self.seen
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.0"
+
+            def do_GET(self):
+                seen.append(self.path)
+                target = urlsplit(self.path)
+                if target.scheme != "http" or not target.hostname:
+                    self.send_error(400, "absolute http URI required")
+                    return
+                path = target.path or "/"
+                if target.query:
+                    path += "?" + target.query
+                headers = {
+                    name: value
+                    for name, value in self.headers.items()
+                    if name.lower() != "host"
+                }
+                connection = http.client.HTTPConnection(
+                    "127.0.0.1", origin_port, timeout=15
+                )
+                try:
+                    connection.request("GET", path, headers=headers)
+                    response = connection.getresponse()
+                    self.send_response(response.status)
+                    for name, value in response.getheaders():
+                        if name.lower() in ("connection", "transfer-encoding"):
+                            continue
+                        self.send_header(name, value)
+                    self.end_headers()
+                    while True:
+                        chunk = response.read(8192)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+                finally:
+                    connection.close()
+
+            def log_message(self, format, *args):
+                return
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, daemon=True
+        )
+        self.thread.start()
+        return self
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.server.server_port}"
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.stop.set()
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+
+
 def run_powershell_harness(script, env_extra, runtime=None, timeout=90):
     with tempfile.TemporaryDirectory() as work:
         harness = Path(work) / "harness.ps1"
         harness.write_text(script, encoding="utf-8")
-        env = os.environ.copy()
+        env = clean_env()
         for name in (
             "PYTHONPATH",
             "SDD_CURL",
@@ -207,6 +301,9 @@ if ($env:SDD_TEST_ATTEMPT_TIMEOUT_SEC) {
 if ($env:SDD_TEST_MAX_ATTEMPTS) {
     $installArgs.MaxAttempts = [int]$env:SDD_TEST_MAX_ATTEMPTS
 }
+if ($env:SDD_TEST_PROXY) {
+    $installArgs.Proxy = $env:SDD_TEST_PROXY
+}
 if ($env:SDD_TEST_SOURCE_PATH) {
     $installArgs.SourcePath = $env:SDD_TEST_SOURCE_PATH
 }
@@ -219,6 +316,7 @@ $url = $args[-1]
 $dest = ""
 $timeout = 0
 $resume = $false
+$proxy = ""
 for ($i = 0; $i -lt $args.Count; $i++) {
     switch ($args[$i]) {
         "-o" {
@@ -233,6 +331,10 @@ for ($i = 0; $i -lt $args.Count; $i++) {
             $i++
             $resume = $true
         }
+        "--proxy" {
+            $i++
+            $proxy = [string]$args[$i]
+        }
     }
 }
 Add-Content -LiteralPath $env:SDD_TEST_URL_LOG -Value ("GET {0}" -f $url)
@@ -241,6 +343,9 @@ if ($env:SDD_TEST_TIMEOUT_LOG) {
 }
 if ($env:SDD_TEST_RESUME_LOG) {
     Add-Content -LiteralPath $env:SDD_TEST_RESUME_LOG -Value $resume
+}
+if ($env:SDD_TEST_PROXY_LOG) {
+    Add-Content -LiteralPath $env:SDD_TEST_PROXY_LOG -Value $proxy
 }
 $counterPath = $env:SDD_TEST_COUNTER
 $counter = 0
@@ -348,6 +453,16 @@ Write-Host (
 )
 """
 
+DOT_SOURCE_PROXY_SUCCESS_HARNESS = r"""
+$ErrorActionPreference = "Stop"
+. (Join-Path $env:SDD_TEST_KIT "install.ps1") `
+    -Proxy $env:SDD_TEST_PROXY
+Save-KitArchive -Url $env:SDD_TEST_URL -Destination $env:SDD_TEST_DEST
+Write-Host (
+    "SIZE={0}" -f (Get-Item -LiteralPath $env:SDD_TEST_DEST).Length
+)
+"""
+
 DOT_SOURCE_RESULT_HARNESS = r"""
 $ErrorActionPreference = "Stop"
 . (Join-Path $env:SDD_TEST_KIT "install.ps1")
@@ -449,17 +564,22 @@ class InstallScriptTest(unittest.TestCase):
         connection_resets=0,
         timeout_sec=None,
         max_attempts=None,
+        proxy=None,
+        sdd_proxy=None,
+        https_proxy=None,
     ):
         with tempfile.TemporaryDirectory() as work:
             work_path = Path(work)
             url_log = work_path / "urls.log"
             timeout_log = work_path / "timeouts.log"
+            proxy_log = work_path / "proxies.log"
             counter_log = work_path / "calls.txt"
             install_dir = work_path / "install"
             url_log.write_text("", encoding="utf-8")
             timeout_log.write_text("", encoding="utf-8")
+            proxy_log.write_text("", encoding="utf-8")
             counter_log.write_text("0", encoding="utf-8")
-            env = os.environ.copy()
+            env = clean_env()
             env.pop("PYTHONPATH", None)
             env.update(
                 {
@@ -485,9 +605,17 @@ class InstallScriptTest(unittest.TestCase):
                     "SDD_TEST_MAX_ATTEMPTS": (
                         str(max_attempts) if max_attempts is not None else ""
                     ),
+                    "SDD_TEST_PROXY": (
+                        str(proxy) if proxy is not None else ""
+                    ),
+                    "SDD_TEST_PROXY_LOG": str(proxy_log),
                     "PYTHONIOENCODING": "utf-8",
                 }
             )
+            if sdd_proxy is not None:
+                env["SDD_PROXY"] = str(sdd_proxy)
+            if https_proxy is not None:
+                env["HTTPS_PROXY"] = str(https_proxy)
             result = subprocess.run(
                 [
                     POWERSHELL,
@@ -518,7 +646,21 @@ class InstallScriptTest(unittest.TestCase):
                 ).splitlines()
                 if line.strip()
             ]
-            return result, output, urls, timeouts, install_dir.exists()
+            proxies = [
+                line.strip()
+                for line in proxy_log.read_text(
+                    encoding="utf-8"
+                ).splitlines()
+                if line.strip()
+            ]
+            return (
+                result,
+                output,
+                urls,
+                timeouts,
+                install_dir.exists(),
+                proxies,
+            )
 
     def _run_source_installer(self, source_path, runtime=None):
         with tempfile.TemporaryDirectory() as work:
@@ -528,7 +670,7 @@ class InstallScriptTest(unittest.TestCase):
             temp_dir = work_path / "tmp"
             temp_dir.mkdir()
             url_log.write_text("", encoding="utf-8")
-            env = os.environ.copy()
+            env = clean_env()
             env.pop("PYTHONPATH", None)
             env.update(
                 {
@@ -593,7 +735,7 @@ class InstallScriptTest(unittest.TestCase):
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(
             encoding="utf-8"
         ).strip()
-        result, output, urls, _, _ = self._run_installer(missing_release=True)
+        result, output, urls, _, _, _ = self._run_installer(missing_release=True)
         self.assertEqual(result.returncode, 0, output)
         self.assertNotIn("Download failed", output)
         self.assertNotIn("curl: (22)", output)
@@ -615,7 +757,7 @@ class InstallScriptTest(unittest.TestCase):
         version = (KIT_ROOT / "sdd" / "VERSION").read_text(
             encoding="utf-8"
         ).strip()
-        result, output, urls, _, _ = self._run_installer(
+        result, output, urls, _, _, _ = self._run_installer(
             missing_release=True,
             missing_tag=f"v{version}",
         )
@@ -637,7 +779,7 @@ class InstallScriptTest(unittest.TestCase):
         )
 
     def test_existing_release_does_not_fall_back(self):
-        result, output, urls, _, _ = self._run_installer()
+        result, output, urls, _, _, _ = self._run_installer()
         self.assertEqual(result.returncode, 0, output)
         self.assertNotIn("no release published yet", output)
         self.assertNotIn("archive/refs/tags", output)
@@ -651,7 +793,7 @@ class InstallScriptTest(unittest.TestCase):
         )
 
     def test_real_network_error_still_fails_without_tag_fallback(self):
-        result, output, urls, _, _ = self._run_installer(network_error=True)
+        result, output, urls, _, _, _ = self._run_installer(network_error=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Download failed", output)
         self.assertNotIn("no release published yet", output)
@@ -669,7 +811,7 @@ class InstallScriptTest(unittest.TestCase):
             ("feature-install", "archive/refs/heads/feature-install.zip"),
         ):
             with self.subTest(ref=ref):
-                result, output, urls, _, _ = self._run_installer(ref=ref)
+                result, output, urls, _, _, _ = self._run_installer(ref=ref)
                 self.assertEqual(result.returncode, 0, output)
                 self.assertEqual(
                     urls,
@@ -678,7 +820,7 @@ class InstallScriptTest(unittest.TestCase):
                 self.assertNotIn("releases/latest", output)
 
     def test_download_passes_timeout_and_reports_progress(self):
-        result, output, urls, timeouts, installed = self._run_installer(
+        result, output, urls, timeouts, installed, _ = self._run_installer(
             timeout_sec=7
         )
         self.assertEqual(result.returncode, 0, output)
@@ -689,8 +831,49 @@ class InstallScriptTest(unittest.TestCase):
         self.assertIn("Download complete in", output)
         self.assertIn("Archive size:", output)
 
+    def test_download_passes_explicit_proxy_to_curl(self):
+        result, output, _, _, installed, proxies = self._run_installer(
+            proxy="http://127.0.0.1:7897"
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertTrue(installed, output)
+        self.assertEqual(proxies, ["http://127.0.0.1:7897"])
+        self.assertIn("Using proxy http://127.0.0.1:7897", output)
+
+    def test_sdd_proxy_env_and_https_proxy_fallback(self):
+        result, output, _, _, installed, proxies = self._run_installer(
+            sdd_proxy="http://127.0.0.1:8888",
+            https_proxy="http://127.0.0.1:7897",
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertTrue(installed, output)
+        self.assertEqual(proxies, ["http://127.0.0.1:8888"])
+        result, output, _, _, installed, proxies = self._run_installer(
+            https_proxy="http://127.0.0.1:7897"
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertTrue(installed, output)
+        self.assertEqual(proxies, ["http://127.0.0.1:7897"])
+
+    def test_explicit_proxy_overrides_environment(self):
+        result, output, _, _, installed, proxies = self._run_installer(
+            proxy="http://127.0.0.1:7897",
+            sdd_proxy="http://127.0.0.1:8888",
+            https_proxy="http://127.0.0.1:9999",
+        )
+        self.assertEqual(result.returncode, 0, output)
+        self.assertTrue(installed, output)
+        self.assertEqual(proxies, ["http://127.0.0.1:7897"])
+
+    def test_no_proxy_keeps_curl_call_unchanged(self):
+        result, output, _, _, installed, proxies = self._run_installer()
+        self.assertEqual(result.returncode, 0, output)
+        self.assertTrue(installed, output)
+        self.assertEqual(proxies, [])
+        self.assertNotIn("Using proxy", output)
+
     def test_timeout_fails_with_actionable_message_without_fallback(self):
-        result, output, urls, _, installed = self._run_installer(
+        result, output, urls, _, installed, _ = self._run_installer(
             timeout_error=True,
             timeout_sec=2,
             max_attempts=1,
@@ -718,7 +901,7 @@ class InstallScriptTest(unittest.TestCase):
         )
 
     def test_timeout_retries_are_bounded(self):
-        result, output, urls, _, installed = self._run_installer(
+        result, output, urls, _, installed, _ = self._run_installer(
             timeout_error=True,
             timeout_sec=10,
             max_attempts=3,
@@ -738,7 +921,7 @@ class InstallScriptTest(unittest.TestCase):
         )
 
     def test_connection_reset_retries_then_succeeds(self):
-        result, output, urls, _, installed = self._run_installer(
+        result, output, urls, _, installed, _ = self._run_installer(
             connection_resets=2,
             timeout_sec=10,
         )
@@ -761,7 +944,7 @@ class InstallScriptTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, output)
         self.assertIn("TOTAL=45", output)
-        result, output, _, timeouts, _ = self._run_installer(
+        result, output, _, timeouts, _, _ = self._run_installer(
             timeout_sec=45
         )
         self.assertEqual(result.returncode, 0, output)
@@ -953,6 +1136,53 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 self.assertEqual(destination.read_bytes(), payload)
                 return len(server.state.ranges)
 
+    def _run_proxy_install(self, use_env):
+        payload = make_zip_bytes(4096)
+        with RangeServer(payload, chunk_size=1024, delay=0.02) as origin:
+            with ForwardProxy(origin.server.server_port) as proxy:
+                with tempfile.TemporaryDirectory() as work:
+                    destination = Path(work) / "sdd-kit.zip"
+                    env = {
+                        "SDD_TEST_URL": (
+                            f"http://sdd-kit.invalid:"
+                            f"{origin.server.server_port}/sdd-kit.zip"
+                        ),
+                        "SDD_TEST_DEST": str(destination),
+                        "SDD_DOWNLOAD_TIMEOUT": "15",
+                        "SDD_DOWNLOAD_ATTEMPTS": "1",
+                    }
+                    if use_env:
+                        env["SDD_PROXY"] = proxy.url
+                        harness = DOT_SOURCE_SUCCESS_HARNESS
+                    else:
+                        env["SDD_TEST_PROXY"] = proxy.url
+                        harness = DOT_SOURCE_PROXY_SUCCESS_HARNESS
+                    result, output = run_powershell_harness(
+                        harness,
+                        env,
+                        timeout=60,
+                    )
+                    self.assertEqual(result.returncode, 0, output)
+                    self.assertTrue(proxy.seen, output)
+                    self.assertTrue(
+                        proxy.seen[0].lower().startswith(
+                            "http://sdd-kit.invalid"
+                        ),
+                        proxy.seen,
+                    )
+                    self.assertEqual(destination.read_bytes(), payload)
+                    return output
+
+    def test_explicit_proxy_installs_through_local_forward_proxy(self):
+        output = self._run_proxy_install(use_env=False)
+        self.assertIn("Using proxy", output)
+        self.assertIn("Download complete in", output)
+
+    def test_sdd_proxy_env_installs_through_local_forward_proxy(self):
+        output = self._run_proxy_install(use_env=True)
+        self.assertIn("Using proxy", output)
+        self.assertIn("Download complete in", output)
+
     def test_static_server_download_succeeds(self):
         payload = make_zip_bytes(2048)
 
@@ -979,7 +1209,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                     encoding="utf-8",
                 )
                 destination = work_path / "sdd-kit.zip"
-                env = os.environ.copy()
+                env = clean_env()
                 env.pop("PYTHONPATH", None)
                 env.pop("SDD_CURL", None)
                 env.update(
@@ -1048,7 +1278,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 )
                 destination = work_path / "missing.zip"
                 destination.write_bytes(b"partial bytes")
-                env = os.environ.copy()
+                env = clean_env()
                 env.pop("PYTHONPATH", None)
                 env.pop("SDD_CURL", None)
                 env.update(
@@ -1118,7 +1348,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                 harness = work_path / "timeout-harness.ps1"
                 harness.write_text(DOT_SOURCE_HARNESS, encoding="utf-8")
                 destination = work_path / "partial.zip"
-                env = os.environ.copy()
+                env = clean_env()
                 env.pop("PYTHONPATH", None)
                 env.pop("SDD_CURL", None)
                 env.update(
@@ -1216,7 +1446,7 @@ class InstallDownloadTimeoutIntegrationTest(unittest.TestCase):
                             f"http://127.0.0.1:{server.server_port}"
                             "/sdd-kit.zip"
                         )
-                        env = os.environ.copy()
+                        env = clean_env()
                         env.pop("PYTHONPATH", None)
                         env.pop("SDD_CURL", None)
                         env.update(
@@ -1432,6 +1662,7 @@ class InstallScriptStaticTest(unittest.TestCase):
             "[string]$Repo",
             "[string]$Ref = \"latest\"",
             "[string]$SourcePath",
+            "[string]$Proxy",
             "[switch]$NoPath",
             "[switch]$Force",
             "[int]$TimeoutSec = 300",
@@ -1442,7 +1673,10 @@ class InstallScriptStaticTest(unittest.TestCase):
             "archive/refs/heads/main.zip",
             "-TimeoutSec $attemptTimeout",
             "--max-time",
+            "--proxy",
             "--continue-at",
+            "SDD_PROXY",
+            "HTTPS_PROXY",
             "Get-DownloadCachePath",
             "HTTP_CODE:",
             "curl exit 28",
@@ -1528,6 +1762,9 @@ class InstallScriptStaticTest(unittest.TestCase):
             "404",
             "zip 校验失败",
             "每 10 秒",
+            "-Proxy",
+            "SDD_PROXY",
+            "HTTPS_PROXY",
         ):
             self.assertIn(expected, text)
 
@@ -1546,9 +1783,13 @@ class InstallScriptStaticTest(unittest.TestCase):
             "SDD_DOWNLOAD_ATTEMPT_TIMEOUT",
             "ZipFile",
             "每 10 秒",
+            "-Proxy",
+            "SDD_PROXY",
+            "HTTPS_PROXY",
         ):
             self.assertIn(expected, text)
 
 
 if __name__ == "__main__":
     unittest.main()
+

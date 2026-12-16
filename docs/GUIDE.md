@@ -422,7 +422,7 @@ gh release download --repo RyanBrainNew/sdd-kit --pattern sdd-kit.zip
 `-MaxAttempts <1-5>` 或 `SDD_DOWNLOAD_ATTEMPTS` 覆盖。下载期间每 10 秒输出已下载
 字节数；能解析到总大小时同时输出百分比。下载完成后用 `[IO.Compression.ZipFile]::OpenRead`
 只读打开校验，坏包删除并非零退出。超时和连接重置会在预算内短退避重试，不会回退到
-`main`。系统没有 curl 时请用 `-SourcePath` 离线安装。失败信息包含 URL、耗时、错误
+`main`。系统没有 curl 时请用 `-SourcePath` 离线安装。需要代理时用 `-Proxy <url>` 或设置 `SDD_PROXY`（优先于 `HTTPS_PROXY`），地址原样传给 curl `--proxy`。失败信息包含 URL、耗时、错误
 类型、总预算和保留的部分文件路径，并提示检查代理/网络或下载 zip 后直接用
 `-SourcePath .\sdd-kit.zip` 安装。
 
