@@ -14,10 +14,13 @@ param(
         ) "sdd-kit"
     ),
     [string]$SourcePath,
+    [string]$Proxy,
     [switch]$NoPath,
     [switch]$Force,
     [ValidateRange(1, 3600)]
-    [int]$TimeoutSec = 60,
+    [int]$TimeoutSec = 300,
+    [ValidateRange(1, 600)]
+    [int]$AttemptTimeoutSec = 60,
     [ValidateRange(1, 5)]
     [int]$MaxAttempts = 3
 )
@@ -26,7 +29,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$script:EmbeddedVersion = "0.15.11"
+$script:EmbeddedVersion = "0.15.12"
 
 function Write-Step {
     param([string]$Message)
@@ -34,7 +37,10 @@ function Write-Step {
 }
 
 $script:DownloadTimeoutSec = $TimeoutSec
+$script:DownloadAttemptTimeoutSec = $AttemptTimeoutSec
 $script:DownloadMaxAttempts = $MaxAttempts
+$script:DownloadProgressIntervalSec = 10
+$script:DownloadProxy = ""
 if (
     -not $PSBoundParameters.ContainsKey("TimeoutSec") -and
     $env:SDD_DOWNLOAD_TIMEOUT
@@ -50,6 +56,28 @@ if (
         Write-Step (
             "Ignoring invalid SDD_DOWNLOAD_TIMEOUT=" +
             "'$env:SDD_DOWNLOAD_TIMEOUT'; using $script:DownloadTimeoutSec"
+        )
+    }
+}
+if (
+    -not $PSBoundParameters.ContainsKey("AttemptTimeoutSec") -and
+    $env:SDD_DOWNLOAD_ATTEMPT_TIMEOUT
+) {
+    $parsedAttemptTimeout = 0
+    if (
+        [int]::TryParse(
+            $env:SDD_DOWNLOAD_ATTEMPT_TIMEOUT,
+            [ref]$parsedAttemptTimeout
+        ) -and
+        $parsedAttemptTimeout -ge 1 -and
+        $parsedAttemptTimeout -le 600
+    ) {
+        $script:DownloadAttemptTimeoutSec = $parsedAttemptTimeout
+    } else {
+        Write-Step (
+            "Ignoring invalid SDD_DOWNLOAD_ATTEMPT_TIMEOUT=" +
+            "'$env:SDD_DOWNLOAD_ATTEMPT_TIMEOUT'; using " +
+            "$script:DownloadAttemptTimeoutSec"
         )
     }
 }
@@ -71,6 +99,18 @@ if (
         )
     }
 }
+if ($PSBoundParameters.ContainsKey("Proxy")) {
+    $script:DownloadProxy = $Proxy
+} elseif ($env:SDD_PROXY) {
+    $script:DownloadProxy = $env:SDD_PROXY
+} elseif ($env:HTTPS_PROXY) {
+    $script:DownloadProxy = $env:HTTPS_PROXY
+} elseif ($env:https_proxy) {
+    $script:DownloadProxy = $env:https_proxy
+}
+if ($script:DownloadProxy) {
+    Write-Step "Using proxy $script:DownloadProxy"
+}
 
 function Stop-Install {
     param([string]$Message)
@@ -86,6 +126,27 @@ function Get-KitVersion {
         }
     }
     return $script:EmbeddedVersion
+}
+
+function Get-DownloadCachePath {
+    param([string]$Url)
+    $cacheRoot = Join-Path ([IO.Path]::GetTempPath()) (
+        "sdd-kit-download-cache"
+    )
+    New-Item -ItemType Directory -Path $cacheRoot -Force | Out-Null
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($Url)
+        $hashBytes = $sha.ComputeHash($bytes)
+        $hash = ($hashBytes | ForEach-Object {
+            $_.ToString("x2")
+        }) -join ""
+    } finally {
+        $sha.Dispose()
+    }
+    return (Join-Path $cacheRoot (
+        "sdd-kit-" + $hash.Substring(0, 16) + ".zip"
+    ))
 }
 
 function Test-ZipHeader {
@@ -117,6 +178,23 @@ function Test-ZipHeader {
             ($buffer[2] -eq 0x07 -and $buffer[3] -eq 0x08)
         )
     )
+}
+
+function Test-ZipArchive {
+    param([string]$Path)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem `
+        -ErrorAction Stop
+    $archive = $null
+    try {
+        $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        if ($archive) {
+            $archive.Dispose()
+        }
+    }
 }
 
 function Find-KitSourceRoot {
@@ -170,6 +248,196 @@ function Get-CurlCommand {
     )
 }
 
+function Get-DownloadAttemptTimeout {
+    param(
+        [int]$RemainingSec,
+        [int]$AttemptLimitSec
+    )
+    return [int][Math]::Min($AttemptLimitSec, $RemainingSec)
+}
+
+function Get-SafeFileLength {
+    param([string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
+        return 0
+    }
+    try {
+        return [long](Get-Item -LiteralPath $Path).Length
+    } catch {
+        return 0
+    }
+}
+
+function ConvertTo-ProcessArgument {
+    param([string]$Value)
+    if ($null -eq $Value -or $Value.Length -eq 0) {
+        return '""'
+    }
+    if ($Value -notmatch '[\s"]') {
+        return $Value
+    }
+    return '"' + ($Value -replace '"', '\"') + '"'
+}
+
+function New-CurlProcessStartInfo {
+    param(
+        [string]$CurlPath,
+        [string]$Arguments
+    )
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.CreateNoWindow = $true
+    $extension = [IO.Path]::GetExtension($CurlPath).ToLowerInvariant()
+    if ($extension -eq ".cmd" -or $extension -eq ".bat") {
+        $info.FileName = $env:ComSpec
+        $info.Arguments = (
+            '/d /s /c ""' + $CurlPath + '" ' + $Arguments + '"'
+        )
+    } elseif ($extension -eq ".ps1") {
+        $info.FileName = (Get-Process -Id $PID).Path
+        $info.Arguments = (
+            '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+            $CurlPath + '" ' + $Arguments
+        )
+    } else {
+        $info.FileName = $CurlPath
+        $info.Arguments = $Arguments
+    }
+    return $info
+}
+
+function Get-DownloadTotalBytes {
+    param([string]$HeaderPath)
+    if (-not (Test-Path -LiteralPath $HeaderPath)) {
+        return [long]0
+    }
+    try {
+        $text = [IO.File]::ReadAllText($HeaderPath)
+    } catch {
+        return [long]0
+    }
+    $ranges = [regex]::Matches(
+        $text,
+        "(?im)^Content-Range:\s*bytes\s+\d+-\d+/(\d+)\s*$"
+    )
+    if ($ranges.Count -gt 0) {
+        return [long]$ranges[$ranges.Count - 1].Groups[1].Value
+    }
+    $statuses = [regex]::Matches($text, "(?im)^HTTP/\S+\s+(\d{3})")
+    $status = 0
+    if ($statuses.Count -gt 0) {
+        $status = [int]$statuses[$statuses.Count - 1].Groups[1].Value
+    }
+    if ($status -eq 206) {
+        return [long]0
+    }
+    $lengths = [regex]::Matches($text, "(?im)^Content-Length:\s*(\d+)\s*$")
+    if ($lengths.Count -gt 0) {
+        return [long]$lengths[$lengths.Count - 1].Groups[1].Value
+    }
+    return [long]0
+}
+
+function Format-DownloadProgress {
+    param(
+        [long]$Bytes,
+        [long]$TotalBytes = 0
+    )
+    if ($TotalBytes -gt 0) {
+        $percent = [Math]::Round(($Bytes * 100.0 / $TotalBytes), 1)
+        return (
+            "Download progress: {0:N0} / {1:N0} bytes ({2:N1}%)" -f
+            $Bytes, $TotalBytes, $percent
+        )
+    }
+    return ("Download progress: {0:N0} bytes" -f $Bytes)
+}
+
+function Invoke-CurlProcessOnce {
+    param(
+        [string]$CurlPath,
+        [string]$Url,
+        [string]$Destination,
+        [int]$TimeoutSec,
+        [bool]$Resume
+    )
+    $connectTimeout = [int][Math]::Min(10, [Math]::Max(1, $TimeoutSec))
+    $headerPath = "$Destination.headers"
+    Remove-Item -LiteralPath $headerPath -Force -ErrorAction SilentlyContinue
+    $arguments = @(
+        "-sS",
+        "-L",
+        "-f",
+        "--connect-timeout",
+        [string]$connectTimeout,
+        "--max-time",
+        [string]$TimeoutSec
+    )
+    if ($script:DownloadProxy) {
+        $arguments += @("--proxy", [string]$script:DownloadProxy)
+    }
+    if ($Resume) {
+        $arguments += @("--continue-at", "-")
+    }
+    $arguments += @(
+        "-D",
+        $headerPath,
+        "-o",
+        $Destination,
+        "-w",
+        "HTTP_CODE:%{http_code}",
+        $Url
+    )
+    $argumentLine = ($arguments | ForEach-Object {
+        ConvertTo-ProcessArgument ([string]$_)
+    }) -join " "
+    $startInfo = New-CurlProcessStartInfo `
+        -CurlPath $CurlPath -Arguments $argumentLine
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    [void]$process.Start()
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $lastProgressAt = [DateTime]::UtcNow
+    $lastProgressBytes = [long]-1
+    while (-not $process.HasExited) {
+        Start-Sleep -Milliseconds 250
+        $now = [DateTime]::UtcNow
+        if (
+            ($now - $lastProgressAt).TotalSeconds -ge
+            $script:DownloadProgressIntervalSec
+        ) {
+            $currentBytes = Get-SafeFileLength $Destination
+            if ($currentBytes -ne $lastProgressBytes) {
+                $totalBytes = Get-DownloadTotalBytes $headerPath
+                Write-Step (Format-DownloadProgress `
+                    -Bytes $currentBytes -TotalBytes $totalBytes)
+                $lastProgressBytes = $currentBytes
+            }
+            $lastProgressAt = $now
+        }
+    }
+    $process.WaitForExit()
+    $stdout = $stdoutTask.Result
+    $stderr = $stderrTask.Result
+    $exitCode = $process.ExitCode
+    $process.Dispose()
+    $text = (($stdout + [Environment]::NewLine + $stderr).Trim())
+    $httpCode = 0
+    if ($text -match "HTTP_CODE:(\d{3})") {
+        $httpCode = [int]$Matches[1]
+    }
+    Remove-Item -LiteralPath $headerPath -Force -ErrorAction SilentlyContinue
+    return [pscustomobject]@{
+        ExitCode = $exitCode
+        HttpCode = $httpCode
+        Output = $text
+        DownloadBytes = (Get-SafeFileLength $Destination)
+    }
+}
+
 function Invoke-CurlDownload {
     param(
         [string]$Url,
@@ -177,30 +445,26 @@ function Invoke-CurlDownload {
         [int]$TimeoutSec
     )
     $curl = Get-CurlCommand
-    $connectTimeout = [int][Math]::Min(10, [Math]::Max(1, $TimeoutSec))
-    $previousErrorAction = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $output = & $curl -sS -L -f `
-            --connect-timeout $connectTimeout `
-            --max-time $TimeoutSec `
-            -o $Destination `
-            -w "HTTP_CODE:%{http_code}" `
-            $Url 2>&1 | ForEach-Object { [string]$_ }
-        $exitCode = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $previousErrorAction
+    $resumeFrom = Get-SafeFileLength $Destination
+    $result = Invoke-CurlProcessOnce `
+        -CurlPath $curl -Url $Url -Destination $Destination `
+        -TimeoutSec $TimeoutSec -Resume $true
+    if (
+        $result.ExitCode -eq 33 -and
+        $result.HttpCode -eq 200 -and
+        $resumeFrom -gt 0
+    ) {
+        Write-Step (
+            "Server does not support byte ranges; restarting this " +
+            "attempt without resume"
+        )
+        $result = Invoke-CurlProcessOnce `
+            -CurlPath $curl -Url $Url -Destination $Destination `
+            -TimeoutSec $TimeoutSec -Resume $false
     }
-    $text = ($output -join [Environment]::NewLine).Trim()
-    $httpCode = 0
-    if ($text -match "HTTP_CODE:(\d{3})") {
-        $httpCode = [int]$Matches[1]
-    }
-    return [pscustomobject]@{
-        ExitCode = $exitCode
-        HttpCode = $httpCode
-        Output = $text
-    }
+    $result | Add-Member -NotePropertyName ResumeFrom `
+        -NotePropertyValue $resumeFrom -Force
+    return $result
 }
 
 function Get-CurlErrorInfo {
@@ -250,6 +514,14 @@ function Get-CurlErrorInfo {
                 Retryable = $true
             }
         }
+        33 {
+            return [pscustomobject]@{
+                Kind = "range"
+                Type = "curl exit 33 (range request failed)"
+                Message = $message
+                Retryable = $false
+            }
+        }
         35 {
             return [pscustomobject]@{
                 Kind = "tls"
@@ -290,7 +562,9 @@ function New-DownloadFailureMessage {
         [string]$Url,
         [double]$Elapsed,
         [object]$Info,
-        [int]$AttemptCount
+        [int]$AttemptCount,
+        [string]$PartialPath,
+        [int]$BudgetSec
     )
     $attemptWord = if ($AttemptCount -eq 1) {
         "1 attempt"
@@ -304,14 +578,27 @@ function New-DownloadFailureMessage {
         ),
         ("Error type: {0}" -f $Info.Type),
         ("Error detail: {0}" -f $Info.Message),
+        ("Total download budget: {0}s" -f $BudgetSec),
         (
-            "Check your proxy or network, or download sdd-kit.zip " +
-            "manually and install it offline with " +
+            "Check your proxy or network, pass -Proxy <url> " +
+            "(or set SDD_PROXY / HTTPS_PROXY), or download " +
+            "sdd-kit.zip manually and install it offline with " +
             "-SourcePath <sdd-kit.zip>."
         ),
         ("  gh release download --repo {0} --pattern sdd-kit.zip" -f $Repo),
         "  .\install.ps1 -SourcePath .\sdd-kit.zip -Force"
     )
+    if ($PartialPath -and (Test-Path -LiteralPath $PartialPath)) {
+        $lines = @($lines) + @(
+            (
+                (
+                    "Partial download kept at {0} ({1} bytes); " +
+                    "rerun the installer to resume."
+                ) -f
+                $PartialPath, (Get-SafeFileLength $PartialPath)
+            )
+        )
+    }
     return ($lines -join [Environment]::NewLine)
 }
 
@@ -337,13 +624,17 @@ function Save-KitArchive {
             break
         }
         $attempt++
-        $attemptTimeout = [int][Math]::Min(
-            $script:DownloadTimeoutSec,
-            $remaining
-        )
+        $attemptTimeout = Get-DownloadAttemptTimeout `
+            -RemainingSec $remaining `
+            -AttemptLimitSec $script:DownloadAttemptTimeoutSec
+        $resumeFrom = Get-SafeFileLength $Destination
         Write-Step (
-            "Downloading {0} (attempt {1}/{2}, timeout {3}s)" -f
-            $Url, $attempt, $script:DownloadMaxAttempts, $attemptTimeout
+            (
+                "Downloading {0} (attempt {1}/{2}, timeout {3}s, " +
+                "resume from {4} bytes)"
+            ) -f
+            $Url, $attempt, $script:DownloadMaxAttempts,
+            $attemptTimeout, $resumeFrom
         )
         $started = [DateTime]::UtcNow
         try {
@@ -351,10 +642,6 @@ function Save-KitArchive {
                 -Destination $Destination -TimeoutSec $attemptTimeout
         } catch {
             $elapsed = ([DateTime]::UtcNow - $started).TotalSeconds
-            if (Test-Path -LiteralPath $Destination) {
-                Remove-Item -LiteralPath $Destination -Force `
-                    -ErrorAction SilentlyContinue
-            }
             $info = [pscustomobject]@{
                 Kind = "error"
                 Type = "download helper error"
@@ -363,7 +650,8 @@ function Save-KitArchive {
             }
             Stop-Install (New-DownloadFailureMessage `
                 -Url $Url -Elapsed $elapsed -Info $info `
-                -AttemptCount $attempt)
+                -AttemptCount $attempt -PartialPath $Destination `
+                -BudgetSec $script:DownloadTimeoutSec)
         }
         $elapsed = ([DateTime]::UtcNow - $started).TotalSeconds
         if ($result.HttpCode -eq 404) {
@@ -373,13 +661,13 @@ function Save-KitArchive {
             }
             return $false
         }
-        if ($result.ExitCode -ne 0) {
+        $alreadyComplete = (
+            $result.HttpCode -eq 416 -and
+            (Get-SafeFileLength $Destination) -gt 0
+        )
+        if ($result.ExitCode -ne 0 -and -not $alreadyComplete) {
             $lastInfo = Get-CurlErrorInfo $result
             $lastElapsed = $elapsed
-            if (Test-Path -LiteralPath $Destination) {
-                Remove-Item -LiteralPath $Destination -Force `
-                    -ErrorAction SilentlyContinue
-            }
             $canRetry = (
                 $lastInfo.Retryable -and
                 $attempt -lt $script:DownloadMaxAttempts -and
@@ -388,7 +676,8 @@ function Save-KitArchive {
             if (-not $canRetry) {
                 Stop-Install (New-DownloadFailureMessage `
                     -Url $Url -Elapsed $lastElapsed -Info $lastInfo `
-                    -AttemptCount $attempt)
+                    -AttemptCount $attempt -PartialPath $Destination `
+                    -BudgetSec $script:DownloadTimeoutSec)
             }
             $backoff = [Math]::Min(2, $attempt)
             $remaining = [int][Math]::Floor(
@@ -397,11 +686,14 @@ function Save-KitArchive {
             if ($remaining -le $backoff) {
                 Stop-Install (New-DownloadFailureMessage `
                     -Url $Url -Elapsed $lastElapsed -Info $lastInfo `
-                    -AttemptCount $attempt)
+                    -AttemptCount $attempt -PartialPath $Destination `
+                    -BudgetSec $script:DownloadTimeoutSec)
             }
             Write-Step (
-                "Download attempt {0}/{1} failed after {2:N1}s: " +
-                "{3} ({4}); retrying in {5}s" -f
+                (
+                    "Download attempt {0}/{1} failed after {2:N1}s: " +
+                    "{3} ({4}); retrying in {5}s"
+                ) -f
                 $attempt, $script:DownloadMaxAttempts, $elapsed,
                 $lastInfo.Kind, $lastInfo.Type, $backoff
             )
@@ -418,16 +710,29 @@ function Save-KitArchive {
             $lastElapsed = $elapsed
             Stop-Install (New-DownloadFailureMessage `
                 -Url $Url -Elapsed $lastElapsed -Info $lastInfo `
-                -AttemptCount $attempt)
+                -AttemptCount $attempt -PartialPath $Destination `
+                -BudgetSec $script:DownloadTimeoutSec)
+        }
+        if ($alreadyComplete) {
+            Write-Step "Server reports the archive is already complete"
         }
         $size = (Get-Item -LiteralPath $Destination).Length
+        if (-not (Test-ZipArchive $Destination)) {
+            Remove-Item -LiteralPath $Destination -Force `
+                -ErrorAction SilentlyContinue
+            Stop-Install (
+                "Downloaded archive failed zip validation and was " +
+                "removed: $Destination"
+            )
+        }
         Write-Step ("Download complete in {0:N1}s" -f $elapsed)
         Write-Step ("Archive size: {0} bytes" -f $size)
         return $true
     }
     Stop-Install (New-DownloadFailureMessage `
         -Url $Url -Elapsed $lastElapsed -Info $lastInfo `
-        -AttemptCount $attempt)
+        -AttemptCount $attempt -PartialPath $Destination `
+        -BudgetSec $script:DownloadTimeoutSec)
 }
 
 function Get-PythonCommand {
@@ -517,13 +822,14 @@ try {
         }
         Write-Step "Using local source $sourceRoot"
     } else {
-        $zip = Join-Path $temp "sdd-kit.zip"
+        $zip = ""
         $downloaded = $false
         if ($Ref -eq "latest") {
             $kitVersion = Get-KitVersion $PSScriptRoot
             $releaseUrl = (
                 "https://github.com/$Repo/releases/latest/download/sdd-kit.zip"
             )
+            $zip = Get-DownloadCachePath $releaseUrl
             $downloaded = Save-KitArchive -Url $releaseUrl -Destination $zip
             if (-not $downloaded) {
                 Write-Step (
@@ -533,6 +839,7 @@ try {
                 $tagUrl = (
                     "https://github.com/$Repo/archive/refs/tags/v$kitVersion.zip"
                 )
+                $zip = Get-DownloadCachePath $tagUrl
                 $downloaded = Save-KitArchive -Url $tagUrl -Destination $zip
                 if (-not $downloaded) {
                     Write-Step (
@@ -542,14 +849,17 @@ try {
                     $mainUrl = (
                         "https://github.com/$Repo/archive/refs/heads/main.zip"
                     )
+                    $zip = Get-DownloadCachePath $mainUrl
                     $downloaded = Save-KitArchive -Url $mainUrl -Destination $zip
                 }
             }
         } elseif ($Ref -match '^v?[0-9]') {
             $url = "https://github.com/$Repo/archive/refs/tags/$Ref.zip"
+            $zip = Get-DownloadCachePath $url
             $downloaded = Save-KitArchive -Url $url -Destination $zip
         } else {
             $url = "https://github.com/$Repo/archive/refs/heads/$Ref.zip"
+            $zip = Get-DownloadCachePath $url
             $downloaded = Save-KitArchive -Url $url -Destination $zip
         }
 
@@ -573,6 +883,9 @@ try {
             -not (Test-Path (Join-Path $sourceRoot "sdd/scripts/sdd.py"))
         ) {
             Stop-Install "Downloaded archive does not look like sdd-kit."
+        }
+        if (Test-Path -LiteralPath $zip) {
+            Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
         }
     }
 

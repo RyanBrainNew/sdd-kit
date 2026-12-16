@@ -2,7 +2,7 @@
 
 > 本文是 SDD Kit 的完整指南，覆盖接入、架构、命令、MCP 与问答。
 > 项目首页见 [README](../README.md)，架构取舍见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
-> 文中文件路径默认相对仓库根目录。当前版本 0.15.11。
+> 文中文件路径默认相对仓库根目录。当前版本 0.15.12。
 
 ---
 
@@ -15,7 +15,7 @@
 - 可选命名工作流预设：`l2-standard`、`l2-hotfix`、`l2-strict`、`l2-refactor`，Spec 创建时固定版本；
 - MCP 是可选适配器；没有 MCP，`AGENTS.md + CLI + Git Hook + CI` 也能跑完整流程。
 
-当前版本：`0.15.11`。官方 P0–P5 / G0–G5 映射见
+当前版本：`0.15.12`。官方 P0–P5 / G0–G5 映射见
 [标准符合性基线](STANDARD-CONFORMANCE.md)。
 
 ---
@@ -413,12 +413,18 @@ gh release download --repo RyanBrainNew/sdd-kit --pattern sdd-kit.zip
 ```
 
 所有 HTTP 下载都通过 `curl` / `curl.exe` 的 `--max-time` 做硬截止，覆盖响应头
-和响应体；默认 60 秒是单个 URL 的总时间预算，可用 `-TimeoutSec <秒>` 或环境变量
-`SDD_DOWNLOAD_TIMEOUT` 覆盖；每个 URL 最多尝试 3 次，可用 `-MaxAttempts <1-5>` 或
-`SDD_DOWNLOAD_ATTEMPTS` 覆盖。超时和连接重置会在预算内短退避重试；超时会直接失败，
-不会回退到 `main`。系统没有 curl 时请用 `-SourcePath` 离线安装。失败信息包含 URL、
-耗时、错误类型，并提示检查代理/网络或下载 zip 后直接用 `-SourcePath .\sdd-kit.zip`
-安装；临时目录和写了一半的归档会被清理。
+和响应体；默认总预算 300 秒、单次尝试 60 秒。每次尝试都带 `--continue-at -`，
+目标 zip 已存在时从已有长度发送 Range，请求失败不会删除部分文件；脚本重跑也会从
+`%TEMP%\sdd-kit-download-cache` 中按 URL 哈希命名的缓存继续。只有 HTTP 404 或下载
+完成后的 zip 校验失败会删除缓存。总预算可用 `-TimeoutSec <秒>` 或
+`SDD_DOWNLOAD_TIMEOUT` 覆盖；单次尝试可用 `-AttemptTimeoutSec <秒>` 或
+`SDD_DOWNLOAD_ATTEMPT_TIMEOUT` 覆盖。每个 URL 最多尝试 3 次，可用
+`-MaxAttempts <1-5>` 或 `SDD_DOWNLOAD_ATTEMPTS` 覆盖。下载期间每 10 秒输出已下载
+字节数；能解析到总大小时同时输出百分比。下载完成后用 `[IO.Compression.ZipFile]::OpenRead`
+只读打开校验，坏包删除并非零退出。超时和连接重置会在预算内短退避重试，不会回退到
+`main`。系统没有 curl 时请用 `-SourcePath` 离线安装。需要代理时用 `-Proxy <url>` 或设置 `SDD_PROXY`（优先于 `HTTPS_PROXY`），地址原样传给 curl `--proxy`。失败信息包含 URL、耗时、错误
+类型、总预算和保留的部分文件路径，并提示检查代理/网络或下载 zip 后直接用
+`-SourcePath .\sdd-kit.zip` 安装。
 
 macOS / Linux 或不想安装 console script 时，在 sdd-kit 源码目录内执行：
 
@@ -476,10 +482,10 @@ python -m sdd init --target /path/to/repo
 
 1. 同步版本号：`sdd/VERSION`、`sdd/scripts/sdd.py` 的 `VERSION`、
    `pyproject.toml` 和 `install.ps1` 的 `$script:EmbeddedVersion` 必须一致。
-2. 提交后打 tag 并推送：`git tag v0.15.11`、`git push origin v0.15.11`。
+2. 提交后打 tag 并推送：`git tag v0.15.12`、`git push origin v0.15.12`。
 3. `v*` tag 触发 `.github/workflows/release.yml`；工作流用 `git archive` 打包
    `dist/sdd-kit.zip`，复制 `dist/install.ps1`，再 `gh release create` 发布。
-4. 校验：`gh release view v0.15.11 --json assets` 应看到 `sdd-kit.zip` 和
+4. 校验：`gh release view v0.15.12 --json assets` 应看到 `sdd-kit.zip` 和
    `install.ps1`；安装脚本会优先使用该 release 资产。
 
 ### 5.4 接入后检查

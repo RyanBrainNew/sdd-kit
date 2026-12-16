@@ -1,3 +1,3 @@
 """Repository-local SDD kit."""
 
-__version__ = "0.15.11"
+__version__ = "0.15.12"

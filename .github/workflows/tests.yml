@@ -47,7 +47,7 @@ jobs:
   install-windows:
     name: install.ps1 smoke (windows)
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     env:
       PYTHONIOENCODING: utf-8
     steps:
@@ -55,6 +55,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Run installer download regressions (PS 5.1 + pwsh)
+        shell: pwsh
+        run: python -m unittest tests.test_install_script -v
       - name: Install sdd-kit from local source (offline)
         shell: pwsh
         run: |

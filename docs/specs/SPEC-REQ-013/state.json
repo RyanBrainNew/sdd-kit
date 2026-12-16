@@ -1,0 +1,405 @@
+{
+  "spec_id": "SPEC-REQ-013",
+  "title": "SDD-GH-108",
+  "work_item": "SDD-GH-108",
+  "feat_id": "FEAT-015",
+  "schema": 2,
+  "issue": "https://github.com/RyanBrainNew/sdd-kit/issues/108",
+  "product_type": "传统产品",
+  "risk": "low",
+  "risk_labels": [],
+  "workflow": {
+    "name": "l2-standard",
+    "version": 1,
+    "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
+    "snapshot": "workflow.json"
+  },
+  "state": "MERGED",
+  "created_at": "2026-12-10T14:34:05+08:00",
+  "updated_at": "2026-12-16T10:16:20+08:00",
+  "pr_url": "https://github.com/RyanBrainNew/sdd-kit/pull/110",
+  "history": [
+    {
+      "state": "DRAFT",
+      "at": "2026-12-10T14:34:05+08:00",
+      "evidence": "created",
+      "role": "planner"
+    },
+    {
+      "state": "SPEC_READY",
+      "at": "2026-12-10T14:43:39+08:00",
+      "evidence": "确认 BUUX-P257（对话内确认 BUUX-P257）",
+      "actor": "human",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G0/G1",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/spec.md",
+          "sha256": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+          "bytes": 15960
+        }
+      ],
+      "channel": "chat",
+      "digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "code_fingerprint": "b475f7296e344b22f5712b010e2544056d782c275241097bab630ba9ae3f1081"
+    },
+    {
+      "state": "DESIGN_READY",
+      "at": "2026-12-10T14:52:02+08:00",
+      "evidence": "design.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G2",
+      "role": "designer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/design.md",
+          "sha256": "9d269f672cbdca407d97cc35bdc3ad2eaeb7441aac08ce05b9512b91627c7ac9",
+          "bytes": 12591
+        }
+      ]
+    },
+    {
+      "state": "TASKS_READY",
+      "at": "2026-12-10T14:55:07+08:00",
+      "evidence": "tasks.md submitted via CLI and checked",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G3",
+      "role": "planner",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/tasks.md#plan",
+          "sha256": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5",
+          "bytes": 12369
+        }
+      ]
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T14:55:08+08:00",
+      "evidence": "implementation started automatically by CLI",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T14:56:07+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-001",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:17:36+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-001",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:17:37+08:00",
+      "evidence": "python -m unittest tests.test_install_script.InstallScriptTest tests.test_install_script.InstallDownloadTimeoutIntegrationTest -v -> 28 passed, exit 0",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-001",
+      "commit": "7c7642a",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:18:58+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-002",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:21:54+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-002",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:21:54+08:00",
+      "evidence": "python -m unittest tests.test_install_script.InstallDownloadTimeoutIntegrationTest -v -> 9 passed, exit 0",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-002",
+      "commit": "01d0ade",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:23:11+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-003",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:29:46+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-003",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:29:47+08:00",
+      "evidence": "python -m unittest tests.test_install_script.InstallScriptTest tests.test_install_script.InstallDownloadTimeoutIntegrationTest -v -> 34 passed, exit 0",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-003",
+      "commit": "61dadc6",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:30:42+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-004",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:36:04+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-004",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:36:05+08:00",
+      "evidence": "python -m unittest tests.test_install_script -v -> 44 passed, exit 0; PS 5.1 and pwsh Range resume both passed",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-004",
+      "commit": "b0bb480",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T15:36:41+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-005",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T16:27:31+08:00",
+      "evidence": "task started",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_start",
+      "task": "T-005",
+      "role": "implementer"
+    },
+    {
+      "state": "IMPLEMENTING",
+      "at": "2026-12-10T16:27:31+08:00",
+      "evidence": "python -m unittest discover -s tests -v -> 554 tests, 551 passed, 3 skipped, exit 0; manifest --write -> 0.15.12",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "action": "task_done",
+      "task": "T-005",
+      "commit": "434aefb",
+      "role": "implementer"
+    },
+    {
+      "state": "VERIFYING",
+      "at": "2026-12-10T16:30:33+08:00",
+      "evidence": "所有任务完成；T-001..T-005 全部提交并通过目标测试；全量 554 tests OK",
+      "actor": "agent",
+      "session": "9d8df989bca0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G4",
+      "role": "implementer",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/tasks.md#plan",
+          "sha256": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5",
+          "bytes": 12274
+        }
+      ]
+    },
+    {
+      "state": "PR_READY",
+      "at": "2026-12-16T10:02:30+08:00",
+      "evidence": "全量 python -m unittest discover -s tests -v exit 0；G5 10/10 通过；新增 -Proxy/SDD_PROXY/HTTPS_PROXY 与本地代理安装回归 7 项通过",
+      "actor": "agent",
+      "session": "3447613b7fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "gate": "G5",
+      "role": "verifier",
+      "approver": null,
+      "artifacts": [
+        {
+          "path": "docs/specs/SPEC-REQ-013/verification.md",
+          "sha256": "e14da5ae42f47b072757152cc95e513e4640dec0c61de544c733b774c3f919e8",
+          "bytes": 73705
+        }
+      ]
+    },
+    {
+      "state": "MERGED",
+      "at": "2026-12-16T10:14:28+08:00",
+      "evidence": "确认 X9TU-YYAW（对话内确认 X9TU-YYAW）",
+      "actor": "human",
+      "session": "3447613b7fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "gate": "confirm_delivery",
+      "channel": "chat",
+      "digest": "ba6ea53b3a0b173a5bbf00bcd6f0b023b0cc5ddaf0aee98bf89daf506befc1ab",
+      "spec_digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "code_fingerprint": "5e9598440d1346b6d9ebf1e0b635ca5f3eda789c419c7f4372e42a3c3d5e9778"
+    },
+    {
+      "state": "MERGED",
+      "at": "2026-12-16T10:16:20+08:00",
+      "evidence": "PR recorded",
+      "actor": "agent",
+      "session": "3447613b7fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "pr_url": "https://github.com/RyanBrainNew/sdd-kit/pull/110",
+      "role": "orchestrator"
+    }
+  ],
+  "artifact_hashes": {
+    "G0": {
+      "docs/specs/SPEC-REQ-013/spec.md": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1"
+    },
+    "G1": {
+      "docs/specs/SPEC-REQ-013/spec.md": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1"
+    },
+    "G2": {
+      "docs/specs/SPEC-REQ-013/design.md": "9d269f672cbdca407d97cc35bdc3ad2eaeb7441aac08ce05b9512b91627c7ac9"
+    },
+    "G3": {
+      "docs/specs/SPEC-REQ-013/tasks.md#plan": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5"
+    },
+    "G4": {
+      "docs/specs/SPEC-REQ-013/tasks.md#plan": "bcf364cc1567dbc6bf2aa17ffbe170b7442ec581f3a92c776b73cd330609cbc5"
+    },
+    "G5": {
+      "docs/specs/SPEC-REQ-013/verification.md": "e14da5ae42f47b072757152cc95e513e4640dec0c61de544c733b774c3f919e8"
+    }
+  },
+  "approved_spec_digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+  "approved_at": "2026-12-10T14:43:39+08:00",
+  "approved_by": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "approval_evidence": "确认 BUUX-P257（对话内确认 BUUX-P257）",
+  "approvals": [
+    {
+      "action": "approve_spec",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-10T14:43:39+08:00",
+      "artifact": "docs/specs/SPEC-REQ-013/spec.md",
+      "sha256": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "gate": "approve_spec",
+      "channel": "chat",
+      "evidence": "确认 BUUX-P257（对话内确认 BUUX-P257）",
+      "digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "code_fingerprint": "b475f7296e344b22f5712b010e2544056d782c275241097bab630ba9ae3f1081"
+    },
+    {
+      "action": "confirm_delivery",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-16T10:14:27+08:00",
+      "artifact": "docs/specs/SPEC-REQ-013/PR_BODY.md",
+      "sha256": "ba6ea53b3a0b173a5bbf00bcd6f0b023b0cc5ddaf0aee98bf89daf506befc1ab",
+      "head_sha": "704e3d799f6d77635c3948c668302bfe028859b6",
+      "gate": "confirm_delivery",
+      "channel": "chat",
+      "evidence": "确认 X9TU-YYAW（对话内确认 X9TU-YYAW）",
+      "digest": "ba6ea53b3a0b173a5bbf00bcd6f0b023b0cc5ddaf0aee98bf89daf506befc1ab",
+      "spec_digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "code_fingerprint": "5e9598440d1346b6d9ebf1e0b635ca5f3eda789c419c7f4372e42a3c3d5e9778"
+    }
+  ],
+  "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+  "previous_state": "PR_READY",
+  "delivery_confirmed_at": "2026-12-16T10:14:27+08:00",
+  "merged_at": "2026-12-16T10:14:27+08:00"
+}
