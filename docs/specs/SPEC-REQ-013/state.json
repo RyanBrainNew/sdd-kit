@@ -14,9 +14,9 @@
     "digest": "ae89c532988018c3f6d3c222c4a66da2a44981f33c8401d62a632bef66a8e910",
     "snapshot": "workflow.json"
   },
-  "state": "PR_READY",
+  "state": "MERGED",
   "created_at": "2026-12-10T14:34:05+08:00",
-  "updated_at": "2026-12-16T10:02:30+08:00",
+  "updated_at": "2026-12-16T10:14:28+08:00",
   "pr_url": null,
   "history": [
     {
@@ -317,6 +317,22 @@
           "bytes": 73705
         }
       ]
+    },
+    {
+      "state": "MERGED",
+      "at": "2026-12-16T10:14:28+08:00",
+      "evidence": "确认 X9TU-YYAW（对话内确认 X9TU-YYAW）",
+      "actor": "human",
+      "session": "3447613b7fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "role": "approver",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "gate": "confirm_delivery",
+      "channel": "chat",
+      "digest": "ba6ea53b3a0b173a5bbf00bcd6f0b023b0cc5ddaf0aee98bf89daf506befc1ab",
+      "spec_digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "code_fingerprint": "5e9598440d1346b6d9ebf1e0b635ca5f3eda789c419c7f4372e42a3c3d5e9778"
     }
   ],
   "artifact_hashes": {
@@ -355,8 +371,24 @@
       "evidence": "确认 BUUX-P257（对话内确认 BUUX-P257）",
       "digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
       "code_fingerprint": "b475f7296e344b22f5712b010e2544056d782c275241097bab630ba9ae3f1081"
+    },
+    {
+      "action": "confirm_delivery",
+      "approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
+      "at": "2026-12-16T10:14:27+08:00",
+      "artifact": "docs/specs/SPEC-REQ-013/PR_BODY.md",
+      "sha256": "ba6ea53b3a0b173a5bbf00bcd6f0b023b0cc5ddaf0aee98bf89daf506befc1ab",
+      "head_sha": "704e3d799f6d77635c3948c668302bfe028859b6",
+      "gate": "confirm_delivery",
+      "channel": "chat",
+      "evidence": "确认 X9TU-YYAW（对话内确认 X9TU-YYAW）",
+      "digest": "ba6ea53b3a0b173a5bbf00bcd6f0b023b0cc5ddaf0aee98bf89daf506befc1ab",
+      "spec_digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
+      "code_fingerprint": "5e9598440d1346b6d9ebf1e0b635ca5f3eda789c419c7f4372e42a3c3d5e9778"
     }
   ],
   "last_approver": "linjinlong <fflinjinlong@chinatelecom.cn>",
-  "previous_state": "VERIFYING"
+  "previous_state": "PR_READY",
+  "delivery_confirmed_at": "2026-12-16T10:14:27+08:00",
+  "merged_at": "2026-12-16T10:14:27+08:00"
 }
