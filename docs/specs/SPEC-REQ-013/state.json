@@ -16,8 +16,8 @@
   },
   "state": "MERGED",
   "created_at": "2026-12-10T14:34:05+08:00",
-  "updated_at": "2026-12-16T10:14:28+08:00",
-  "pr_url": null,
+  "updated_at": "2026-12-16T10:16:20+08:00",
+  "pr_url": "https://github.com/RyanBrainNew/sdd-kit/pull/110",
   "history": [
     {
       "state": "DRAFT",
@@ -333,6 +333,17 @@
       "digest": "ba6ea53b3a0b173a5bbf00bcd6f0b023b0cc5ddaf0aee98bf89daf506befc1ab",
       "spec_digest": "f8fbe55b0bc5b69a888418e243dcd9e2833252eed1706c22370c43c9f49da8e1",
       "code_fingerprint": "5e9598440d1346b6d9ebf1e0b635ca5f3eda789c419c7f4372e42a3c3d5e9778"
+    },
+    {
+      "state": "MERGED",
+      "at": "2026-12-16T10:16:20+08:00",
+      "evidence": "PR recorded",
+      "actor": "agent",
+      "session": "3447613b7fd0",
+      "session_source": "CODEX_THREAD_ID",
+      "source": "cli",
+      "pr_url": "https://github.com/RyanBrainNew/sdd-kit/pull/110",
+      "role": "orchestrator"
     }
   ],
   "artifact_hashes": {
